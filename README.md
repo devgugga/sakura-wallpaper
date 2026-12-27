@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="#install-sakura"><strong>Install Sakura</strong></a> ·
+  <a href="#after-the-storm">After the Storm</a> ·
   <a href="#four-seasons">Four seasons</a> ·
   <a href="#weather">Weather</a> ·
   <a href="#displays">Displays</a> ·
@@ -14,6 +15,20 @@
 Brush the pink blossoms with your cursor. A few petals break free, catch the wind and land on the lake. Trace a line through the reflection and watch the ripples cross.
 
 Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree](docs/sakura.png) and you’ll see characters taken from the [C# file that grows it](tools/Landscape/Tree.cs). The trunk stays rooted while nearby blossoms bend under your touch. There’s no video loop. Every gust and every ripple changes what happens next.
+
+## After the Storm
+
+**New in v0.12.0** · [Release notes](https://github.com/devgugga/sakura-wallpaper/releases/tag/v0.12.0) · [What’s new in Studio](docs/whats-new.png)
+
+![A flock glides above the lake as the morning sun shines through the pink ASCII canopy. A rainbow arcs over the right bank.](docs/after-the-storm.webp)
+
+The rain stops. Mist slides across the lake, the clouds drift apart and sunlight filters through gaps in the branches. Watch the flock cross the sun. Each bird follows its neighbors, alternating quick wingbeats with longer glides. Look closely and you can see the rotated dashes that trace each wing.
+
+**Watch it now.** In Studio, select the pink petal **What’s new · After the Storm**, then **Open preview**. In the portable edition, open `Preview.cmd` and press <kbd>A</kbd>. The spring morning runs offline in a separate window and leaves your desktop settings alone.
+
+**Try it in your own valley.** During daylight, choose **Thunderstorm** for ten seconds, then **Clear**. The scene remembers recent rain while it runs. Wind and warmth help the lake mist disperse. A low sun can reveal a rainbow, and cool mornings can bring mist even without rain.
+
+**Stay for the night.** Sakura includes 320 stars from the [Bright Star Catalogue](https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50). It uses your selected location and [approximate sidereal time](https://aa.usno.navy.mil/faq/GAST) to calculate which stars are above the horizon. This works offline. The projection wraps around the valley with south in the middle. The faint dust, shooting stars and framing of the moon are artistic. **Keep the night sky** uses the same local 10 PM sky as the moon.
 
 ## Install Sakura
 
@@ -37,6 +52,8 @@ Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree]
 Sakura starts in your Windows display language when supported, with English as the fallback. Use the globe on the welcome screen or in Studio to switch between **English**, **Brazilian Portuguese**, **Spanish**, **French**, **German**, **Japanese** and **Simplified Chinese**.
 
 Open **Sakura Wallpaper** from the Start menu to change the frame rate, switch monitors, or toggle mouse interaction, petals, fireflies, stars and meteors. [Studio](docs/studio.png) applies each change to the running scene and saves it in `Sakura.ini`. Choose **Pause** to freeze the current frame or **Resume** to bring it back to life. Close the panel and only the wallpaper keeps running.
+
+Select **Full screen** in Studio to watch the active scene without desktop icons. Press **Esc** or right-click to return. The same flock, waves and weather continue across your selected displays. If the desktop was paused, it pauses again when you leave full screen.
 
 **Look for the blossom in the Windows system tray.** Click it to reopen Studio. Right-click to freeze the animation in place, resume it or quit Sakura. Windows may put the blossom under the hidden icons arrow.
 
@@ -93,7 +110,7 @@ Span draws a [wider valley](docs/panorama.png) with its own mountain ranges. The
 
 Open Studio from the tray. The version number in the upper left doubles as an update button. Installed copies check the latest public GitHub release when Studio opens. Click **Update to** and confirm the download. Studio verifies the installer against the SHA-256 digest published by GitHub before opening it. Confirm the upgrade to keep your settings and sign-in choice.
 
-After an upgrade, Studio opens **What’s new** once in your chosen language. Click the pink petal below **Watch the opening** to read the notes again. The notes work offline.
+After an upgrade, Studio opens **What’s new** once in your chosen language. Click the pink petal marked **What’s new · After the Storm** to read the notes again or launch the weather preview. The notes work offline.
 
 ![Studio release notes beside the moonlit tree](docs/whats-new.png)
 
@@ -131,6 +148,7 @@ Sakura uses the computer’s clock to calculate sunlight for **São Paulo, Brazi
 
 | Key | Action |
 | --- | --- |
+| <kbd>A</kbd> | Watch a spring thunderstorm clear |
 | <kbd>T</kbd> | Tour a day, lingering at dawn and dusk |
 | <kbd>1</kbd> · <kbd>2</kbd> · <kbd>3</kbd> · <kbd>4</kbd> | Morning golden hour, noon, evening golden hour or night |
 | <kbd>←</kbd> · <kbd>→</kbd> | Step back or forward ten minutes |
@@ -145,17 +163,30 @@ Sakura uses the computer’s clock to calculate sunlight for **São Paulo, Brazi
 
 Both modes run the same simulation at 30 steps per second. Studio lets you set a target of **15**, **24** or **30 FPS**. The default is 15.
 
+Internal rendering resolutions depend on the quality mode and display layout.
+
 | Mode | Single display or Duplicate | Span across two 16:9 displays |
 | --- | --- | --- |
 | Detailed | 2560 × 1440 | 5120 × 1440 |
 | Eco | 1280 × 720 | 2560 × 720 |
 
-These are internal rendering resolutions. At the same frame rate, Eco shades one quarter as many pixels. Both modes simulate the same number of raindrops, waves and petals, so the CPU savings can be much smaller than the GPU savings. Both modes target your selected frame rate while visible, even when the pointer stops or moves to another display. All outputs share one simulation. Sakura pauses when all active displays are covered. If the GPU device fails, the CPU renderer takes over. Actual frame rates depend on hardware and system load.
+In **v0.12.0**, the wind and lake reuse precomputed wave phases. The GPU computes light and distortion once per ripple cell and still samples each reflected character at pixel resolution. Narrow glyphs draw smaller rectangles, and the sky skips areas hidden by mountains. [Rendering details](docs/architecture.md#rendering)
+
+At the same frame rate, Eco shades one quarter as many pixels. Both modes simulate the same number of raindrops, waves and petals, so the CPU savings can be much smaller than the GPU savings. Both modes target your selected frame rate while visible, even when the pointer stops or moves to another display. All outputs share one simulation. Sakura pauses when all active displays are covered. If the GPU device fails, the CPU renderer takes over. Actual frame rates depend on hardware and system load.
 
 <details>
 <summary><strong>Measure performance or troubleshoot the desktop</strong></summary>
 
-We compared **Thunderstorm** in Span across a 1080p display and a 4K display at a 30 FPS target on Windows (Core i7-9700, eight logical processors, RTX 3070). Each row combines two 26-second runs after a six-second warm-up. Test builds used the same seed and starting time, ignored pointer input and kept rendering even when covered. The 0.11.0 measurements cover the performance changes before the shoreline fix.
+**After the Storm · v0.12.0** — A 20-second sample per mode in Span on a Core i7-9700 and RTX 3070 with a 1080p display and a 4K display. Each sample started after six seconds of warm-up, one second after switching from a storm to clear skies. Both runs used the same seed, scene clock and 30 FPS target.
+
+| Mode | Submitted FPS | Mean CPU | Mean GPU 3D | Private working set |
+| --- | ---: | ---: | ---: | ---: |
+| Detailed | 29.99 | 0.459% | 7.12% | 19.65 MiB |
+| Eco | 29.92 | 0.263% | 5.08% | 18.82 MiB |
+
+These are short process-level samples. GPU clocks vary with load. The older benchmark below uses sustained rain, so the two tables measure different scenes.
+
+**Earlier releases.** We compared **Thunderstorm** in Span across a 1080p display and a 4K display at a 30 FPS target on Windows (Core i7-9700, eight logical processors, RTX 3070). Each row combines two 26-second runs after a six-second warm-up. Test builds used the same seed and starting time, ignored pointer input and kept rendering even when covered. The 0.11.0 measurements cover the performance changes before the shoreline fix.
 
 | Version and mode | Submitted FPS | CPU mean / 1 s peak | CPU ms per frame | 3D engine mean | Private working set mean |
 | --- | ---: | ---: | ---: | ---: | ---: |
