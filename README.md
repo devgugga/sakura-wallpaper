@@ -1,73 +1,135 @@
-# Sakura
+<h1 align="center"><img src="docs/cover.png" width="100%" alt="Sakura — A living ASCII wallpaper for Windows"></h1>
 
-A living ASCII wallpaper for Windows, written in C# and HLSL. Brush the blossoms to send petals across the lake. Watch their ripples meet, or draw your own with the mouse.
+<p align="center">
+  <a href="#install-sakura"><strong>Install Sakura</strong></a> ·
+  <a href="#a-day-in-30-seconds">Explore the sky</a> ·
+  <a href="#build-from-source">Build from source</a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
+  <a href="LICENSE">MIT</a>
+</p>
 
-[**Download for Windows x64**](https://github.com/devgugga/sakura-wallpaper/releases/latest) · [Build from source](#build-from-source) · [Architecture](docs/architecture.md) · [MIT](LICENSE)
+Brush the pink blossoms with your cursor. A few petals break free, catch the wind and land on the lake. Trace a line through the reflection and watch the ripples cross.
 
-![A pink ASCII tree rooted on a small island under the moon, reflected in a mountain lake](docs/sakura.png)
+Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree](docs/sakura.png) and you’ll see characters taken from the [C# file that grows it](tools/Landscape/Tree.cs). The trunk stays rooted while nearby blossoms bend under your touch. There’s no video loop. Every gust and every ripple changes what happens next.
 
-Sakura grew out of [Moonlit Bloom](https://github.com/devgugga/moonlit-bloom). It uses its own tree source as a palette of characters. A new seed drives each session. Wind, falling petals and waves evolve together with no video loop.
+## Install Sakura
 
-## Try it
+**Windows 11 x64** · .NET Framework 4.8 or later · Runs offline
 
-Build with `.\Build.ps1` for the setup and Studio in this branch. The published release may predate these features.
+Check [Releases](https://github.com/devgugga/sakura-wallpaper/releases) for `Sakura-Setup.exe`. If the release only lists a portable ZIP, [build this branch](#build-from-source) to get the installer and Sakura Studio.
 
-**Installer.** Run `Sakura-Setup.exe` and choose **Ver a transição** for a preview or **Começar** for setup. **Instalar Sakura** installs for the current account in `%LOCALAPPDATA%\Programs\Sakura`, adds a Start menu shortcut and starts the wallpaper. Windows sign-in launch is opt-in. Run the installer again to open settings or remove the installation and its preferences.
+1. Open `Sakura-Setup.exe`. Choose **Ver a transição** to preview the opening, or **Começar** to set up your desktop.
+2. Pick a monitor and a quality mode. Leave **Manter o céu noturno** off to follow the sun. Select **Continuar**.
+3. Choose whether to start at Windows sign-in, then select **Instalar Sakura**. Press <kbd>Esc</kbd> during the opening to skip ahead to Studio.
 
-**Portable.** Extract the entire ZIP into a writable folder. Keep the executable, libraries and `Sakura.bin` together. The app runs locally on Windows 11 x64 with .NET Framework 4.8 or later.
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/studio.png">
+    <img src="docs/arrival.webp" width="100%" alt="A sapling grows in the installer. A single petal falls into the lake. The view pulls back to reveal the wallpaper and Sakura Studio.">
+  </picture>
+  <br>
+  <em>Everything starts with a single petal.</em>
+</p>
 
-| Open | What happens |
+Open **Sakura Wallpaper** from the Start menu to change the frame rate, switch monitors, or toggle mouse interaction, petals, fireflies, stars and meteors. [Studio](docs/studio.png) saves changes to `Sakura.ini`. Close the panel and only the wallpaper keeps running.
+
+<details>
+<summary><strong>Portable edition, pause and removal</strong></summary>
+
+Setup installs to `%LOCALAPPDATA%\Programs\Sakura` for your Windows account. Sign-in launch is optional. Choose **Pausar** in Studio to reveal your original Windows background. To uninstall, close Studio, run setup again, choose **Não** (remove Sakura) and confirm. This also removes your preferences and Sakura shortcuts.
+
+For the portable edition, extract the entire `Sakura-Windows-x64.zip` into a writable folder. Keep the libraries and `Sakura.bin` beside the executables.
+
+| Open | Action |
 | --- | --- |
-| `Sakura.Studio.exe` | Explore onboarding, preview the reveal, then use **Usar no desktop** to apply. Subsequent launches open settings. |
-| `Preview.cmd` | Try it in a window. Space pauses, Esc closes. |
-| `Sakura.exe` | Start Detailed at 2560 × 1440 internal resolution. |
-| `Eco.cmd` | Start Eco at 1280 × 720 with the same simulation. |
-| `Stop.cmd` | End the desktop session and reveal the original background. |
+| `Sakura.Studio.exe` | Preview the opening, then select **Usar no desktop** to apply. Later launches open settings. |
+| `Preview.cmd` | Explore the scene in an independent window. |
+| `Sakura.exe` | Start the wallpaper with saved preferences. Detailed is the default. |
+| `Eco.cmd` | Start in Eco mode. |
+| `Stop.cmd` | Stop the desktop session. |
 
-Detailed and Eco use Direct3D 11 hardware acceleration when available. The app switches to the CPU renderer if the device cannot start or is lost. Run `Sakura.exe --cpu` or `Sakura.exe --preview --cpu` to select it manually.
+Use Studio for live changes. When switching modes manually, stop the current session first. Launching a second desktop instance closes the first.
 
-Use Studio to change monitor, quality, frame rate, lighting, pointer response, petals, fireflies and starlight. These controls are saved locally in `Sakura.ini`. Close Studio to leave only the wallpaper running. For a manual mode switch outside Studio, stop the current session first. Launching a second wallpaper instance closes the first. The preview runs independently.
+</details>
 
-The scene fills one selected monitor (primary by default) and is composed for 16:9. It pauses when a covering window is detected on that screen, including when focus moves to a second monitor. The app uses the current pointer position over the scene, makes no network requests and leaves the static Windows wallpaper intact.
+## A day in 30 seconds
 
-**Explorer compatibility.** The desktop host uses Explorer's internal window layout. If Explorer restarts or the monitor layout changes, reopen Sakura. If a Windows build does not expose a compatible desktop layer, try the preview.
+Open `Preview.cmd` from the portable edition and press <kbd>T</kbd>. Watch the first sunlight spill over the ridge, then follow the reflection until the stars come out. The tour runs independently of your desktop and system clock.
 
-## Sky and preview controls
+![The same ASCII tree in morning light, at noon, at sunset and under the moon](docs/daylight.webp)
 
-The wallpaper follows UTC from the computer clock. Solar elevation is calculated for São Paulo, Brazil (23.5505° S, 46.6333° W). The Moon's illuminated fraction and waxing or waning side follow the date. The Moon stays above the valley at night. Its height, tilt and the Sun's path through the composition are artistic choices. This is not a moonrise or viewing forecast.
+Sakura uses the computer’s clock to calculate sunlight for **São Paulo, Brazil** (23.5505° S, 46.6333° W). The illuminated fraction of the Moon and its waxing or waning side follow the date. The Moon stays above the valley at night. Its position and tilt are artistic choices.
 
-Open the preview to explore other times without changing Windows or the live wallpaper.
+<details>
+<summary><strong>Preview keyboard controls</strong></summary>
 
-| Key | In the preview |
+| Key | Action |
 | --- | --- |
-| T | Play a 30-second tour with more time around dawn and dusk |
-| 1 / 2 / 3 / 4 | Morning golden hour / noon / evening golden hour / night |
-| Left / Right | Step ten minutes backward / forward |
-| Up / Down | Step one day forward / backward |
-| Home | Return to live time |
+| <kbd>T</kbd> | Tour a day, lingering at dawn and dusk |
+| <kbd>1</kbd> · <kbd>2</kbd> · <kbd>3</kbd> · <kbd>4</kbd> | Morning golden hour, noon, evening golden hour or night |
+| <kbd>←</kbd> · <kbd>→</kbd> | Step back or forward ten minutes |
+| <kbd>↑</kbd> · <kbd>↓</kbd> | Move to the next or previous day |
+| <kbd>Home</kbd> | Return to live time |
+| <kbd>Space</kbd> | Pause or resume |
+| <kbd>Esc</kbd> | Close the preview |
 
-Detailed on Direct3D targets 15 frames per second whenever the desktop is visible, including when another monitor has focus. Eco and the CPU fallback target 8 frames per second at rest and 15 during interaction. All modes simulate 30 steps per second. The sky is cached for 15 seconds during live playback.
+</details>
+
+## Performance
+
+Both modes run the same simulation at 30 steps per second. Studio lets you set a target of **15**, **24** or **30 FPS**. The default is 15.
+
+| Mode | Internal resolution | Direct3D 11 frame pacing |
+| --- | --- | --- |
+| Detailed · Detalhado | 2560 × 1440 | Holds the selected target while visible, even when another monitor has focus. |
+| Eco · Econômico | 1280 × 720 | Drops to 8 FPS at rest and returns to the selected target during interaction. |
+
+Sakura fills one monitor at a time and pauses when it detects a window covering that screen. The scene is composed for 16:9. If the GPU device fails to start or is lost, the CPU renderer takes over with the same idle policy as Eco.
+
+<details>
+<summary><strong>Measure performance or troubleshoot the desktop</strong></summary>
+
+With the wallpaper visible, run `.\tools\Measure-Wallpaper.ps1 -Seconds 60` from the repository root. It reports the rendering backend, frames submitted, process CPU as a share of the whole machine and working set sampled once a second.
+
+To test CPU rendering directly, run `.\Sakura.exe --preview --cpu` from the application folder. Use `.\Sakura.exe --cpu` for the desktop.
+
+Sakura attaches to an internal Explorer window. If Explorer restarts or your monitor layout changes, reopen Sakura. If your Windows build lacks a compatible desktop layer, use the windowed preview.
+
+</details>
 
 ## Build from source
 
-From the repository root, run in PowerShell on Windows x64 with .NET Framework 4.8 and Consolas installed.
+On Windows x64 with .NET Framework 4.8 and Consolas installed, open PowerShell at the repository root.
 
 ```powershell
 .\Build.ps1
-.\artifacts\Release\Sakura.exe --preview
+.\artifacts\Sakura-Setup.exe
 ```
 
-The script uses the MSBuild and C# compiler bundled with .NET Framework. It compiles the shaders with the Windows shader compiler, embeds them in the rendering library, generates the landscape, tests both resolutions and packages `artifacts\Sakura-Windows-x64.zip`. No NuGet restore or separate checkout is required. Open `Sakura.sln` in Rider or Visual Studio to work on the code.
+The [build script](Build.ps1) uses the .NET Framework compiler and MSBuild, compiles the shaders, generates the landscape and tests both resolutions. It also creates `artifacts\Sakura-Windows-x64.zip`. To preview without installing, run `.\artifacts\Release\Sakura.exe --preview`.
 
-For a longer run, use `.\Build.ps1 -Stress -Benchmark -WindowTest`. The window test exercises hidden preview windows and checks installation, shortcuts, startup opt-in, removal and the WPF reveal in temporary directories. Benchmark times cover the CPU renderer and exclude Windows composition. On a PC with Direct3D feature level 11.0 or newer, add `-GpuTest` to verify hardware rendering against the CPU reference.
+<details>
+<summary><strong>Development and testing</strong></summary>
 
-To measure a running wallpaper, leave the desktop visible and run `.\tools\Measure-Wallpaper.ps1`. It reports the backend, frame count, process CPU usage as a percentage of the whole machine, and resident memory sampled once per second for a minute. A covered desktop can pause rendering.
+Open [Sakura.sln](Sakura.sln) in Rider or Visual Studio. Start with the [architecture guide](docs/architecture.md) to follow a pointer movement from the [canopy](src/Domain/Canopy.cs) to the [water surface](src/Domain/Surface.cs).
 
-## Roadmap
+```powershell
+.\Build.ps1 -Stress -Benchmark -WindowTest
+```
 
-- Make the solar reference city configurable.
-- Drive seasonal colors and blossom density from the calendar.
-- Let rain disturb the same surface as the petals.
-- Add optional city weather with offline defaults and no automatic location lookup.
+The benchmark covers CPU rendering and excludes Windows composition. The window tests exercise hidden previews, setup, shortcuts, startup opt-in, removal and the WPF opening in isolation. Add `-GpuTest` on Direct3D feature level 11.0 or newer to compare hardware rendering with the CPU reference.
 
-Ideas and contributions are welcome. See [the architecture and testing guide](docs/architecture.md).
+The [opening animation](src/Studio/Reveal.cs) and [ASCII flower](src/Studio/Artwork.cs) are drawn in code. The demo above uses a simulated desktop and a fixed moonlit sky. During installation, the first ripple carries over into the live wallpaper.
+
+</details>
+
+## On the horizon
+
+A selectable reference city, seasonal blossoms and rain that shares the lake with the falling petals. Weather sync is planned as an opt-in feature with offline defaults.
+
+---
+
+<p align="center">
+  Sakura grew out of <a href="https://github.com/devgugga/moonlit-bloom">Moonlit Bloom</a>.<br>
+  <a href="https://www.instagram.com/p/DhbtJoAvPy7/">Watch the original Reel</a> · <a href="LICENSE">MIT License</a>
+</p>
