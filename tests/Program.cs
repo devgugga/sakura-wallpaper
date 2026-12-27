@@ -136,15 +136,26 @@ namespace Sakura.Tests
             var raster = new CpuRenderer(art, Seed);
             var app = new Wallpaper(state, raster);
             Random rng = new Random(987);
+            double lastGlint=state.GlintTime;
+            int glints=0;
             for (int i = 0; i < 18000; i++)
             {
                 if (i % 2 == 0)
                     app.MovePointer(rng.Next(World.Width), rng.Next(World.Height), rng.Next(-200, 200), rng.Next(-200, 200));
+                int hits=state.Hits;
                 state.Step();
+                if (lastGlint!=state.GlintTime)
+                {
+                    Require(state.Hits>hits && state.GlintTime==state.Time, "Accent without impact.");
+                    Require(glints==0 || state.Time-lastGlint>=105, "Repeated accent too soon.");
+                    lastGlint=state.GlintTime;
+                    glints++;
+                }
                 if (i % 60 == 0)
                     raster.Draw(state);
             }
 
+            Require(glints>=2 && glints<=6, "Unexpected accent frequency.");
             Require(state.Hits > 0 && state.Hits <= state.Released, "Petal accounting failed.");
             foreach (float h in state.Lake.Heights)
                 Require(Math.Abs(h) < 100, "Unstable surface.");
@@ -176,6 +187,100 @@ namespace Sakura.Tests
             }
         }
 
+        static void Displays()
+        {
+            var left = new DisplayArea(-1920, 772, 1920, 1080);
+            var right = new DisplayArea(0, 0, 3840, 2160);
+            Require(DisplayLayout.Horizontal(new[] { right, left }), "Offset displays rejected.");
+            Require(!DisplayLayout.Horizontal(new[] { right }), "Span requires two screens.");
+            Require(!DisplayLayout.Horizontal(new[] { right, new DisplayArea(0, 2160, 1920, 1080) }), "Stacked displays accepted.");
+            Require(!DisplayLayout.Horizontal(new[] { right, new DisplayArea(-1080, 0, 1080, 1920) }), "Portrait span accepted.");
+            var edges = DisplayLayout.Edges(new[] { left, right });
+            Require(DisplayLayout.Stretch(new[] {left,right})==2, "Disk aspect correction failed.");
+            Require(edges[0]==0 && edges[1]==1280 && edges[2]==2560, "DPI-dependent split.");
+            Require(DisplayLayout.MapX(edges,0,1919,1920)==1279 && DisplayLayout.MapX(edges,1,0,3840)==1280,
+                "Pointer crossed a gap.");
+            Require(DisplayLayout.MapX(null,0,960,1920)==DisplayLayout.MapX(null,1,1920,3840),
+                "Mirrored pointers disagree.");
+            edges = DisplayLayout.Edges(new[] {left, right, new DisplayArea(3840, 100, 3440, 1440)});
+            Require(edges[3]==World.Width && edges[2]-edges[1]<edges[3]-edges[2] &&
+                (edges[1]&1)==0 && (edges[2]&1)==0, "Ultrawide or Eco edges invalid.");
+            string dir = Path.Combine(DirectoryPath, "layout-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Require(Preferences.Load(dir).Mode==DisplayMode.Single, "Unexpected layout default.");
+                foreach (DisplayMode mode in Enum.GetValues(typeof(DisplayMode)))
+                {
+                    new Preferences { Mode=mode, X=-1920, Y=772, Language="fr" }.Save(dir);
+                    var saved = Preferences.Load(dir);
+                    Require(saved.Mode==mode && saved.X==-1920 && saved.Y==772 && saved.Language=="fr",
+                        "Display preferences lost.");
+                }
+                string ini=Path.Combine(dir,"Sakura.ini");
+                using (var previous=File.Open(ini,FileMode.Open,FileAccess.Read,FileShare.Read | FileShare.Delete))
+                {
+                    for (int i=0; i<40; i++)
+                    {
+                        var changed=new Preferences { Night=i%2==0, Fps=i%2==0 ? 30 : 15 };
+                        changed.Save(dir);
+                        var actual=Preferences.Load(dir);
+                        Require(actual.Night==changed.Night && actual.Fps==changed.Fps, "Lost a rapid change.");
+                    }
+                    using (var text=new StreamReader(previous))
+                        Require(text.ReadToEnd().Contains("mode=2"), "Old reader saw a partial write.");
+                }
+                using (File.Open(ini, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    bool blocked=false;
+                    try { new Preferences { Fps=24 }.Save(dir); }
+                    catch (IOException) { blocked=true; }
+                    Require(blocked && Preferences.Load(dir).Fps==15 && Directory.GetFiles(dir).Length==1,
+                        "Failed save changed settings or leaked temporary files.");
+                }
+                File.WriteAllText(ini,"mode=999");
+                Require(Preferences.Load(dir).Mode==DisplayMode.Single, "Invalid layout accepted.");
+            }
+            finally
+            {
+                File.Delete(Path.Combine(dir,"Sakura.ini"));
+                Directory.Delete(dir);
+            }
+            Console.WriteLine("Display layout, seam, pointer and persistence checks passed.");
+        }
+
+        static void CheckOutputs(Landscape art)
+        {
+            var row = new[] { new DisplayArea(-1920,0,1920,1080), new DisplayArea(0,0,3440,1440) };
+            int[] splits = DisplayLayout.Edges(row);
+            var span = new Landscape(Path.Combine(DirectoryPath,"Sakura.bin"), art.Scale==2, DisplayLayout.Stretch(row));
+            var world = new World(art.Anchors, Seed);
+            foreach (int[] edges in new int[][] { null, splits })
+            using (var left = new System.Windows.Forms.Form())
+            using (var right = new System.Windows.Forms.Form())
+            using (var gpu = new GpuRenderer(edges==null ? art : span, Seed, new[] { left.Handle, right.Handle }, edges))
+            {
+                if (edges!=null) world.Replant(span.Anchors);
+                world.Step();
+                gpu.SetTime(new DateTime(2026,12,24,1,28,0,DateTimeKind.Utc),true);
+                gpu.Draw(world);
+                var reference = gpu.ReadBack();
+                for (int i = 0; i < 2; i++)
+                {
+                    var pixels = gpu.ReadDisplay(i);
+                    int offset = edges == null ? 0 : edges[i] / art.Scale;
+                    int width = edges == null ? art.Width : edges[i+1] / art.Scale - offset;
+                    Require(pixels.Length == width * art.Height, "Incorrect output size.");
+                    for (int y=0; y<art.Height; y++)
+                        for (int x=0; x<width; x++)
+                            if (pixels[y*width+x] != reference[y*art.Width+offset+x])
+                                throw new Exception("Output differs from source frame.");
+                }
+                gpu.Present();
+            }
+            Console.WriteLine("{0}px GPU duplicate and span matched the source pixel for pixel.", art.Width);
+        }
+
         static void CompareGpu(Landscape art)
         {
             var world = new World(art.Anchors, Seed);
@@ -195,6 +300,12 @@ namespace Sakura.Tests
                     world.TouchFlowers(1830, 410, 100, 40);
                     world.Lake.Disturb(1510, 1210, 2, true);
                     world.Step();
+                    if (hour==21.85)
+                    {
+                        for (int i=0; world.GlintTime<0 && i<3600; i++) world.Step();
+                        Require(world.GlintTime>=0, "No qualifying impact.");
+                        for (int i=0; i<45; i++) world.Step();
+                    }
                     cpu.SetTime(date.AddHours(hour), true);
                     gpu.SetTime(date.AddHours(hour), true);
                     cpu.Draw(world);
@@ -318,6 +429,7 @@ namespace Sakura.Tests
         {
             try
             {
+                Displays();
                 Languages();
                 FirstFrameGate();
                 Astronomy();
@@ -335,7 +447,10 @@ namespace Sakura.Tests
                     Integration(art);
                     ArrivalHandoff(art);
                     if (Array.IndexOf(args, "--gpu") >= 0)
+                    {
                         CompareGpu(art);
+                        CheckOutputs(art);
+                    }
                     if (Array.IndexOf(args, "--stress") >= 0)
                         Stress(art);
                     if (Array.IndexOf(args, "--benchmark") >= 0)

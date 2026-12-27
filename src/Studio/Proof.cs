@@ -27,6 +27,10 @@ namespace Sakura.Studio
             var valley = new Valley(Program.Root,options,Program.Moonlight);
             valley.Update(-3);
             var p = new PanelView { Landscape = valley.Image, Options=options, Setup=true };
+            // Fixed side-by-side example keeps documentation independent of
+            // the build machine, including headless single-display runners.
+            p.SetDisplays(new[] { new System.Drawing.Rectangle(0,0,3840,2160),
+                new System.Drawing.Rectangle(-1920,772,1920,1080) },0);
             for(int i=0;i<4;i++)
             {
                 p.Page=i; p.Installed=i==3; p.Active=i==3;
@@ -35,11 +39,31 @@ namespace Sakura.Studio
             }
             if (!film)
             {
+                p.Frozen=true;
+                p.LayoutControls();
+                Save("ui-paused",900,560,p.Draw);
+                p.ErrorTitle=Ui.SaveFailed;
+                p.Error="The file is being used by another process.";
+                p.LayoutControls();
+                Save("ui-error",900,560,p.Draw);
+                p.Frozen=false;
+                p.Error=null;
+            }
+            var panorama = new Valley(Program.Root,options,Program.Moonlight,p.Stretch);
+            panorama.Update(-3);
+            p.Panorama=panorama.Image;
+            if (!film)
+            {
+                p.Page=PanelView.DisplaysPage;
+                p.SelectDisplay(DisplayMode.Span,0);
+                p.LayoutControls();
+                Save("ui-displays",900,560,p.Draw);
+                p.SelectDisplay(DisplayMode.Single,0);
                 foreach (string tag in Ui.Tags)
                 {
                     Ui.LanguageTag=tag;
                     p.UpdateLabel=Ui.Check;
-                    foreach (int page in new[]{0,1,2,3,5})
+                    foreach (int page in new[]{0,1,2,3,PanelView.LanguagesPage,PanelView.DisplaysPage})
                     {
                         p.Page=page;
                         p.LayoutControls();
@@ -73,17 +97,18 @@ namespace Sakura.Studio
             p.Page=0;
             p.LayoutControls();
             var output = Console.OpenStandardOutput();
-            for (int f=0;f<608;f++)
+            for (int f=0;f<735;f++)
             {
                 double t=f/30.0;
-                int page=t<2.8?0:t<5?1:t<7.1?2:t<9.88?4:3;
+                int page=t<2.8?0:t<5?1:t<7.1?2:t<9.88?4:t<20?3:PanelView.DisplaysPage;
+                if (f==600) p.SelectDisplay(DisplayMode.Duplicate,0);
+                if (f==660) p.SelectDisplay(DisplayMode.Span,0);
                 double age=t-9.36;
                 p.Growth=Math.Max(0,t-7.1);
                 if (p.Page!=page)
                 {
                     p.Page=page;
-                    p.Installed=page==3;
-                    p.Active=page==3;
+                    p.Installed=p.Active=page==3 || page==PanelView.DisplaysPage;
                     p.LayoutControls();
                 }
                 var visual = new DrawingVisual();
@@ -93,7 +118,7 @@ namespace Sakura.Studio
                     Art.Glow(g,1340,60,980,680,0x145b8f,.35);
                     Art.Glow(g,118,759,970,650,0x9e3b59,.23);
                     if (age>=0) Reveal.Paint(g,valley,age,width,height);
-                    double appear=page==3? Art.Ease((age-8.26)/.54) : 1-Art.Ease(age/.47);
+                    double appear=p.Installed? Art.Ease((age-8.26)/.54) : 1-Art.Ease(age/.47);
                     if (appear>0)
                     {
                         p.Time=t;

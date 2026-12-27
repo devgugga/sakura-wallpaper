@@ -35,7 +35,7 @@ namespace Sakura.Rendering
                 Stars(state.Time);
             DrawFlowers(state.Tree);
             Lake(state.Lake.Heights, state.Time);
-            Petals(state.Petals, state.Time);
+            Petals(state);
         }
 
         void DrawFlowers(Canopy tree)

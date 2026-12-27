@@ -13,12 +13,24 @@ namespace Sakura.Domain
         public const int Width = 2560, Height = 1440, Shore = 963, Ground = 1068;
         public const double StepSeconds = 1.0 / 30;
         public readonly Surface Lake = new Surface();
-        public readonly Canopy Tree;
+        public Canopy Tree { get; private set; }
+
+        // Re-anchor only the tree when the panorama width changes. The lake,
+        // active petals, wind and random streams continue on the same clock.
+        public void Replant(Blossom[] anchors)
+        {
+            Tree = new Canopy(anchors);
+        }
         public readonly Petal[] Petals = new Petal[220];
         public double Time { get; private set; }
         public double Wind { get; private set; }
         public int Hits { get; private set; }
         public int Released { get; private set; }
+
+        public double GlintTime { get; private set; }
+        public int GlintX { get; private set; }
+        public int GlintY { get; private set; }
+        double nextGlint;
 
         readonly Random weather, fall, brush;
         int next;
@@ -30,6 +42,8 @@ namespace Sakura.Domain
             fall = new Random(seed ^ 0x1349);
             brush = new Random(seed ^ 0x6582);
             Wind = -.48;
+            GlintTime = -10;
+            nextGlint = 38 + (seed & 31);
         }
 
         public void TouchFlowers(int x, int y, int dx, int dy)
@@ -118,7 +132,18 @@ namespace Sakura.Domain
                 p.Rest = 2.2 + 3 * fall.NextDouble();
                 p.Roll = 1.18;
                 p.Spin = 0;
-                Lake.Disturb((int)p.X, (int)p.Y, (float)(1.05 + p.Size * .23), true);
+                // Pick a real impact. Derive the interval from its flight so
+                // this accent never consumes random values from the simulation.
+                bool glint = Time >= nextGlint && p.Size >= 4 && p.X > 145 && p.X < Width-145 &&
+                    Math.Abs(p.X-Width/2) > 120 && p.Y > Ground+58 && p.Y < Height-96;
+                if (glint)
+                {
+                    GlintX = (int)p.X;
+                    GlintY = (int)p.Y;
+                    GlintTime = Time;
+                    nextGlint = Time + 105 + (GlintX*31 + GlintY*17) % 106;
+                }
+                Lake.Disturb((int)p.X, (int)p.Y, glint ? 5.4f : (float)(1.05 + p.Size * .23), true);
                 Hits++;
             }
         }

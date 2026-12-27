@@ -7,6 +7,8 @@ namespace Sakura.Rendering
     public sealed class Landscape
     {
         public readonly int Width, Height, Scale;
+        public readonly double Stretch;
+        const int TreeX = 1788;
         readonly string file;
         readonly long terrainOffset;
         readonly Wood[] wood;
@@ -20,6 +22,12 @@ namespace Sakura.Rendering
             return atlas[ch * 16 + 8];
         }
 
+        internal const string Credit = "@devgugga";
+        internal struct Dot
+        {
+            public float X, Y, Alpha;
+        }
+        internal readonly Dot[][] Letters = new Dot[128][];
         internal readonly Stamp[] Flowers;
         public readonly Blossom[] Anchors;
         internal struct Pixel
@@ -35,8 +43,10 @@ namespace Sakura.Rendering
         }
 
         readonly Pixel[][] atlas = new Pixel[128 * 16][];
-        public Landscape(string file, bool eco)
+        public Landscape(string file, bool eco, double stretch = 1)
         {
+            if (!(stretch >= 1 && stretch <= World.Width)) throw new ArgumentOutOfRangeException("stretch");
+            Stretch = stretch;
             this.file = Path.GetFullPath(file);
             Scale = eco ? 2 : 1;
             Width = World.Width / Scale;
@@ -71,6 +81,9 @@ namespace Sakura.Rendering
                     bool flower = reader.ReadBoolean();
                     if (ch < 33 || ch > 126 || !(x > 32 && x < World.Width - 32 && y > 24 && y < World.Ground))
                         throw new InvalidDataException("Invalid glyph.");
+                    // Keep the tree in proportion when the entire valley fills a
+                    // wider row. Wood and interactive blossoms share this space.
+                    x = (float)(TreeX + (x - TreeX) / Stretch);
                     int slot = ch * 16 + Math.Max(0, Math.Min(15, (int)Math.Round(angle * 8 + 7.5)));
                     var stamp = new Stamp
                     {
@@ -129,6 +142,7 @@ namespace Sakura.Rendering
             int height = World.Ground / Scale;
             byte[] bytes = new byte[World.Width * Scale * 4];
             int[] pair = Scale == 2 ? new int[World.Width * 2] : null;
+            var shore = Stretch == 1 ? null : new int[Width];
             using (var stream = File.OpenRead(file))
             {
                 stream.Position = terrainOffset;
@@ -146,6 +160,23 @@ namespace Sakura.Rendering
                             for (int x = 0; x < World.Width; x += 2)
                                 band[y * Width + x / 2] = Half(Half(pair[x], pair[x + 1]),
                                     Half(pair[World.Width + x], pair[World.Width + x + 1]));
+                        }
+                        // The island is the only baked land below the shoreline.
+                        // Resample it before adding branches so the reflection
+                        // and the CPU and GPU water masks agree with the roots.
+                        if (shore != null && (first+y)*Scale > World.Shore)
+                        {
+                            Array.Copy(band, y*Width, shore, 0, Width);
+                            int center = TreeX / Scale;
+                            for (int x=0; x<Width; x++)
+                            {
+                                double source = center + (x-center)*Stretch;
+                                int ix = (int)Math.Floor(source);
+                                int sample = 0;
+                                if (ix >= 0 && ix+1 < Width)
+                                    sample = Half(shore[ix], shore[ix+1]);
+                                band[y*Width+x] = sample;
+                            }
                         }
                     }
 
@@ -185,13 +216,20 @@ namespace Sakura.Rendering
                 a[j] = input.ReadSingle();
             }
 
+            if (Credit.IndexOf((char)c) >= 0)
+            {
+                Letters[c] = new Dot[n];
+                for (int j=0; j<n; j++)
+                    Letters[c][j] = new Dot { X=x[j], Y=y[j], Alpha=a[j] };
+            }
+
             for (int k = 0; k < 16; k++)
             {
                 double cs = 1.07 / Scale * Math.Cos((k - 7.5) / 8), sn = 1.07 / Scale * Math.Sin((k - 7.5) / 8);
                 Array.Clear(tile, 0, tile.Length);
                 for (int j = 0; j < n; j++)
                 {
-                    double u = 12 + cs * x[j] - sn * y[j], v = 12 + sn * x[j] + cs * y[j];
+                    double u = 12 + (cs * x[j] - sn * y[j]) / Stretch, v = 12 + sn * x[j] + cs * y[j];
                     int i = (int)v * 25 + (int)u;
                     double dx = u - (int)u, dy = v - (int)v;
                     tile[i] += a[j] * (1 - dx) * (1 - dy);
@@ -200,10 +238,11 @@ namespace Sakura.Rendering
                     tile[i + 26] += a[j] * dx * dy;
                 }
 
-                if (Scale == 2)
+                if (Scale == 2 || Stretch != 1)
                 {
+                    double gain = (Scale == 2 ? .36 : 1) / Stretch;
                     for (int j = 0; j < tile.Length; j++)
-                        tile[j] *= .36;
+                        tile[j] *= gain;
                 }
 
                 int count = 0;

@@ -10,11 +10,21 @@ namespace Sakura.Studio
     static class Reveal
     {
         public const double Impact = 3.65, Duration = 8.65;
-        public static void Paint(DrawingContext g, Valley scene, double t, double width, double height)
+        public static void Paint(DrawingContext g, Valley scene, double t, double width, double height,
+            Rect slice = default(Rect))
         {
             g.PushTransform(new ScaleTransform(width / 1600, height / 900));
             g.PushClip(new RectangleGeometry(new Rect(0,0,1600,900)));
             double age = t - Impact;
+            // Once the water covers the desktop, pan continuously into this
+            // display's slice. All ripples and particles use the same transform.
+            bool span = slice.Width>0 && slice.Width<1 && age>1.15;
+            if (span)
+            {
+                double progress=Art.Ease((age-1.15)/3.28);
+                double stretch=1/(1-progress*(1-slice.Width));
+                g.PushTransform(new MatrixTransform(stretch,0,0,1,-1600*slice.X*progress*stretch,0));
+            }
             double fly = Art.Sat((t - 1.05)/(Impact - 1.05));
             double pull = Art.Ease((age - .48)/3.95);
             double zoom = Math.Exp(Math.Log(3.85)*(1-pull));
@@ -118,6 +128,7 @@ namespace Sakura.Studio
                 Art.Petal(g,x,y,size,angle2,roll);
                 g.Pop();
             }
+            if (span) g.Pop();
             g.Pop(); g.Pop();
         }
     }

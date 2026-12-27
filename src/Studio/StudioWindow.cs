@@ -24,7 +24,8 @@ namespace Sakura.Studio
         bool revealing, launch, started, testing;
         double entered, last, begin;
         long impact;
-        int languageReturn;
+        int pickerReturn;
+        Forms.Screen[] displays;
         Updates release;
         bool checkedUpdates, updateBusy;
         string updateState;
@@ -68,7 +69,7 @@ namespace Sakura.Studio
             {
                 updateState="failed";
                 release=null;
-                if (manual && IsVisible) MessageBox.Show(this,Ui.Network,Title);
+                if (manual && IsVisible) ShowError(Ui.Network);
             }
             finally
             {
@@ -118,57 +119,91 @@ namespace Sakura.Studio
             panel.Installed=Install.IsHome(folder) && Install.Exists;
             bool menu = mode=="--settings" || panel.Installed || (mode=="" && File.Exists(Path.Combine(folder,"Sakura.ini")));
             panel.Demo=!menu;
-            panel.Active=menu && Install.OwnsWallpaper(folder);
+            if (menu) SyncPlayback();
             panel.Options=panel.Setup ? new Preferences() : Preferences.Load(folder);
             if (panel.Setup && Install.Exists) panel.Options=Preferences.Load(Install.Home);
             Ui.LanguageTag=panel.Options.Language;
             RefreshUpdate();
             if (!SystemParameters.ClientAreaAnimation) panel.Options.Reduced=true;
             panel.Startup=Install.AtLogin;
-            for(int i=0;i<panel.Displays.Length;i++)
-                if(panel.Displays[i].Bounds.Contains(panel.Options.X,panel.Options.Y)) panel.Display=i;
+            RefreshDisplays();
             panel.Chosen=Choose;
             panel.Page=menu?3:0;
             panel.Landscape=Picture(menu);
             panel.LayoutControls();
             Loaded += delegate
             {
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplaysChanged;
                 Place(false);
                 MarkSettings();
                 entered=clock.Elapsed.TotalSeconds;
                 heartbeat.Start();
                 if (panel.Setup && Install.Exists) { Existing(); return; }
                 CheckUpdates(false);
-                if (testing) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(delegate {
+                if (testing) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async delegate {
                     Choose("languages"); Choose("lang-ja");
-                    if (panel.Page!=0 || Ui.LanguageTag!="ja") throw new Exception("Language selection failed.");
-                    Choose("next"); Choose("eco"); Choose("next");
+                    if (panel.Page!=0 || Ui.LanguageTag!="ja" || panel.Enter!=1 || box.Opacity!=1)
+                        throw new Exception("Language selection failed.");
+                    Choose("next"); Choose("screen");
+                    if (panel.Page!=PanelView.DisplaysPage || panel.Enter!=1 || box.Opacity!=1)
+                        throw new Exception("Display picker failed.");
+                    if (displays.Length>1)
+                    {
+                        if (panel.Stretch!=1)
+                        {
+                            Choose("mode-2");
+                            for (int i=0; panel.Panorama==null && i<80; i++)
+                                await System.Threading.Tasks.Task.Delay(40);
+                            if (panel.Mode!=DisplayMode.Span || panel.Panorama==null || !panel.Panorama.IsFrozen)
+                                throw new Exception("Panorama preview failed.");
+                        }
+                        Choose("mode-1");
+                        if(panel.Mode!=DisplayMode.Duplicate) throw new Exception("Duplicate mode failed.");
+                    }
+                    Choose("display-0"); Choose("return");
+                    if (panel.Page!=1 || panel.Mode!=DisplayMode.Single || panel.Enter!=1 || box.Opacity!=1)
+                        throw new Exception("Display selection failed.");
+                    Choose("eco"); Choose("next");
                     panel.Options.Reduced=false;
                     Choose("finish");
                 }));
             };
             Activated += delegate {
-                if (panel.Page==3 && !panel.Demo && !revealing)
+                if ((panel.Page==3 || (Picker(panel.Page) && pickerReturn==3)) && !panel.Demo && !revealing)
                 {
-                    panel.Active=Install.OwnsWallpaper(folder);
+                    SyncPlayback();
                     panel.LayoutControls();
                     panel.InvalidateVisual();
                 }
             };
-            Closed += delegate { heartbeat.Stop(); ReleaseGate(); };
+            Closed += delegate {
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
+                heartbeat.Stop();
+                ReleaseGate();
+            };
             Closing += delegate(object sender,System.ComponentModel.CancelEventArgs e)
             {
                 RemoveProp(new WindowInteropHelper(this).Handle,Preferences.StudioWindow);
                 if (revealing && launch && !started)
                 {
                     try { Launch(0); }
-                    catch(Exception error) { MessageBox.Show(error.Message,Title); }
+                    catch(Exception error) { e.Cancel=true; Finish(); ShowError(error.Message); }
                 }
             };
             heartbeat.Tick += Tick;
             KeyDown += delegate(object sender,KeyEventArgs e) {
-                if(e.Key==Key.Escape) { if (revealing) Finish(); else if (panel.Page==5) Go(languageReturn); else Close(); }
-                if(e.Key==Key.Enter && panel.Page!=5 && !revealing && !(Keyboard.FocusedElement is Button))
+                if (panel.Error!=null)
+                {
+                    if (e.Key==Key.Escape || e.Key==Key.Enter) { e.Handled=true; Choose("dismiss"); }
+                    return;
+                }
+                if(e.Key==Key.Escape)
+                {
+                    e.Handled=true;
+                    if (e.IsRepeat) return;
+                    if (revealing) Finish(); else if (Picker(panel.Page)) Go(pickerReturn); else Close();
+                }
+                if(e.Key==Key.Enter && !Picker(panel.Page) && !revealing && !(Keyboard.FocusedElement is Button))
                     Choose(panel.Page<2?"next":panel.Page==2?"finish":"close");
             };
             MouseLeftButtonDown += delegate(object sender,MouseButtonEventArgs e) {
@@ -186,15 +221,67 @@ namespace Sakura.Studio
                     Install.Upgrade();
                     Install.Run(Install.Home,"Sakura.Studio.exe","--settings");
                 }
-                catch(Exception e) { MessageBox.Show(this,e.Message,Title); }
+                catch(Exception e) { ShowError(e.Message); return; }
             }
             Close();
+        }
+
+        void SyncPlayback()
+        {
+            int pid=Install.WallpaperId(folder);
+            panel.Active=pid!=0;
+            panel.Frozen=Playback.Paused(pid,false);
+        }
+
+        void ShowError(string message,string title=null)
+        {
+            panel.ErrorTitle=title ?? Ui.ErrorTitle;
+            panel.Error=message;
+            panel.LayoutControls();
+        }
+
+        void SaveChanges(Preferences previous)
+        {
+            try
+            {
+                Install.Update(folder,panel.Options);
+                panel.Notice=null;
+            }
+            catch (Exception error)
+            {
+                panel.Options=previous;
+                Ui.LanguageTag=previous.Language;
+                RefreshUpdate();
+                RefreshDisplays();
+                ShowError(error.Message,Ui.SaveFailed);
+            }
+        }
+
+        void RefreshDisplays()
+        {
+            var screens=Forms.Screen.AllScreens;
+            if (screens.Length==0) return;
+            displays=screens;
+            var bounds=Array.ConvertAll(displays,s=>s.Bounds);
+            panel.SetDisplays(bounds,Math.Max(0,Array.FindIndex(displays,s=>s.Primary)));
+        }
+
+        void DisplaysChanged(object sender,EventArgs args)
+        {
+            Dispatcher.BeginInvoke(new Action(delegate {
+                if (!IsLoaded) return;
+                RefreshDisplays();
+                if (panel.Page==PanelView.DisplaysPage) PreparePanorama();
+                curtain.Slice=panel.Slice(panel.Display);
+                panel.LayoutControls();
+                Place(revealing);
+            }));
         }
 
         void Place(bool full)
         {
             var hwnd=new WindowInteropHelper(this).Handle;
-            var screen=panel.Displays[panel.Display];
+            var screen=displays[panel.Display];
             var b=full?screen.Bounds:screen.WorkingArea;
             double scale=Math.Min(Math.Min((b.Width-30)/900.0,(b.Height-30)/560.0),
                 Math.Max(GetDpiForWindow(hwnd)/96.0, Math.Min(b.Width/1840.0,b.Height/1130.0)));
@@ -210,15 +297,76 @@ namespace Sakura.Studio
             return scene.Image;
         }
 
+        int pictureGeneration;
+        async void RefreshPicture()
+        {
+            // Coalesce rapid switches. The desktop receives every committed
+            // setting immediately and never waits for the Studio thumbnail.
+            int request=++pictureGeneration;
+            await System.Threading.Tasks.Task.Delay(80);
+            if (request!=pictureGeneration || !IsLoaded || revealing) return;
+            var options=panel.Options.Copy();
+            try
+            {
+                var image=await System.Threading.Tasks.Task.Run(() =>
+                    Thumbnail(options,options.SkyTime(DateTime.UtcNow),1));
+                if (request==pictureGeneration && IsLoaded && !revealing)
+                {
+                    panel.Landscape=image;
+                    panel.InvalidateVisual();
+                }
+            }
+            catch (Exception e) { if (request==pictureGeneration && IsLoaded) ShowError(e.Message); }
+        }
+
+        static ImageSource Thumbnail(Preferences options,DateTime time,double stretch)
+        {
+            var scene=new Valley(Program.Root,options,time,stretch);
+            scene.Update(-3);
+            scene.Image.Freeze();
+            return scene.Image;
+        }
+
+        int previewGeneration;
+        async void PreparePanorama()
+        {
+            int request=++previewGeneration;
+            panel.Panorama=null;
+            double stretch=panel.Stretch;
+            if (stretch==1) return;
+            // Prepare the thumbnail independently of the desktop renderer.
+            var options=new Preferences { Eco=true, Night=panel.Options.Night,
+                Stars=panel.Options.Stars, Petals=panel.Options.Petals, Fireflies=panel.Options.Fireflies };
+            DateTime time=pickerReturn==3 ? options.SkyTime(DateTime.UtcNow) : Program.Moonlight;
+            try
+            {
+                var image=await System.Threading.Tasks.Task.Run(() => Thumbnail(options,time,stretch));
+                if (request==previewGeneration && panel.Page==PanelView.DisplaysPage && IsLoaded)
+                {
+                    panel.Panorama=image;
+                    panel.InvalidateVisual();
+                }
+            }
+            catch (Exception e) { Trace.WriteLine(e); }
+        }
+
+        static bool Picker(int page)
+        {
+            return page==PanelView.LanguagesPage || page==PanelView.DisplaysPage;
+        }
+
         void Go(int page)
         {
+            // A picker is part of the current panel. Never replay the startup
+            // opacity or slide when opening it, picking an item or going back.
+            bool stable=Picker(page) || Picker(panel.Page);
             panel.Page=page;
-            if (page!=5 && page!=3) box.Opacity=1;
+            box.Opacity=page==3 && !stable ? 0 : 1;
             MarkSettings();
             CheckUpdates(false);
             panel.Notice=null;
-            panel.Enter=0;
-            entered=clock.Elapsed.TotalSeconds;
+            panel.Enter=stable?1:0;
+            entered=clock.Elapsed.TotalSeconds-(stable?.36:0);
             panel.LayoutControls();
             heartbeat.Start();
         }
@@ -226,22 +374,36 @@ namespace Sakura.Studio
         void Choose(string id)
         {
             if (revealing || panel.Busy) return;
+            if (panel.Error!=null)
+            {
+                if (id=="dismiss") { panel.Error=null; panel.LayoutControls(); }
+                return;
+            }
             var p = panel.Options;
+            var previous=p.Copy();
             try
             {
                 if (id.StartsWith("lang-"))
                 {
                     p.Language=Ui.LanguageTag=Ui.Normalize(id.Substring(5));
                     RefreshUpdate();
-                    Go(languageReturn);
-                    if (panel.Page==3 && !panel.Demo) Install.Update(folder,p);
+                    Go(pickerReturn);
+                    if (panel.Page==3 && !panel.Demo) SaveChanges(previous);
+                    return;
+                }
+                if (panel.Page==PanelView.DisplaysPage && (id.StartsWith("display-") || id.StartsWith("mode-")))
+                {
+                    if (id.StartsWith("display-"))
+                        panel.SelectDisplay(DisplayMode.Single,int.Parse(id.Substring(8)));
+                    else panel.SelectDisplay((DisplayMode)int.Parse(id.Substring(5)),panel.Display);
+                    if (pickerReturn==3 && !panel.Demo) SaveChanges(previous);
                     return;
                 }
                 switch (id)
                 {
                     case "close": Close(); return;
-                    case "languages": languageReturn=panel.Page; Go(5); return;
-                    case "return": Go(languageReturn); return;
+                    case "languages": pickerReturn=panel.Page; Go(PanelView.LanguagesPage); return;
+                    case "return": Go(pickerReturn); return;
                     case "updates": CheckUpdates(true); return;
                     case "back": Go(panel.Page-1); return;
                     case "home": Go(0); return;
@@ -257,10 +419,11 @@ namespace Sakura.Studio
                         else Begin(false);
                         return;
                     case "screen":
-                        panel.Display=(panel.Display+1)%panel.Displays.Length;
-                        var bounds=panel.Displays[panel.Display].Bounds;
-                        p.X=bounds.Left; p.Y=bounds.Top;
-                        break;
+                        RefreshDisplays();
+                        pickerReturn=panel.Page;
+                        Go(PanelView.DisplaysPage);
+                        PreparePanorama();
+                        return;
                     case "detail": p.Eco=false; break;
                     case "eco": p.Eco=true; break;
                     case "night": p.Night=!p.Night; break;
@@ -272,19 +435,22 @@ namespace Sakura.Studio
                     case "startup":
                         if(panel.Installed) Install.Login(!panel.Startup);
                         panel.Startup=!panel.Startup;
-                        break;
+                        panel.InvalidateVisual();
+                        return;
                     case "apply":
                         if (panel.Demo && panel.Setup) { Go(2); return; }
                         if (panel.Active && !panel.Demo)
                         {
-                            if (Install.OwnsWallpaper(folder)) Install.Stop();
-                            panel.Active=false;
+                            int pid=Install.WallpaperId(folder);
+                            panel.Active=pid!=0;
+                            if (panel.Active) panel.Frozen=Playback.Paused(pid,true);
                         }
                         else
                         {
                             p.Save(folder);
                             Install.Start(folder,0);
                             panel.Active=true;
+                            panel.Frozen=false;
                             panel.Demo=false;
                             MarkSettings();
                         }
@@ -294,12 +460,12 @@ namespace Sakura.Studio
                         if(id.StartsWith("fps")) p.Fps=int.Parse(id.Substring(3));
                         break;
                 }
-                if (panel.Page==3 && !panel.Demo) Install.Update(folder,p);
+                if (panel.Page==3 && !panel.Demo) SaveChanges(previous);
                 if (id=="night" || id=="detail" || id=="eco" || id=="stars" || id=="flies" || id=="petals")
-                    panel.Landscape=Picture(true);
+                    RefreshPicture();
                 panel.InvalidateVisual();
             }
-            catch(Exception e) { MessageBox.Show(this,e.Message,Title); }
+            catch(Exception e) { ShowError(e.Message); }
         }
 
         void Commit()
@@ -318,7 +484,7 @@ namespace Sakura.Studio
             {
                 panel.Busy=false;
                 panel.InvalidateVisual();
-                MessageBox.Show(this,e.Message,Title);
+                ShowError(e.Message);
             }
         }
 
@@ -341,8 +507,10 @@ namespace Sakura.Studio
                 return;
             }
             var now=DateTime.UtcNow;
-            curtain.Scene=new Valley(folder,panel.Options,panel.Options.SkyTime(now));
+            curtain.Scene=new Valley(folder,panel.Options,panel.Options.SkyTime(now),
+                panel.Mode==DisplayMode.Span ? panel.Stretch : 1);
             curtain.Scene.Update(-3);
+            curtain.Slice=panel.Slice(panel.Display);
             revealing=true;
             bool grow=panel.Page==2;
             if (grow) Go(4);
@@ -372,18 +540,40 @@ namespace Sakura.Studio
             if (launch && !started)
             {
                 try { Launch(0); }
-                catch(Exception e) { MessageBox.Show(this,e.Message,Title); }
+                catch(Exception e) { ShowError(e.Message); }
             }
-            if (curtain.Scene!=null) panel.Landscape=curtain.Scene.Image;
+            if (curtain.Scene!=null && panel.Mode!=DisplayMode.Span) panel.Landscape=curtain.Scene.Image;
             curtain.Scene=null;
             Go(3);
             if (testing)
             {
+                Choose("languages"); Choose("lang-fr");
+                if (panel.Page!=3 || panel.Enter!=1 || box.Opacity!=1 || Ui.LanguageTag!="fr")
+                    throw new Exception("Settings language transition failed.");
                 Choose("petals"); Choose("touch"); Choose("fps24");
                 if(panel.Options.Petals || panel.Options.Touch || panel.Options.Fps!=24)
                     System.Windows.Application.Current.Shutdown(3);
-                else Close();
+                else CheckLiveSettings();
             }
+        }
+
+        void CheckLiveSettings()
+        {
+            folder=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"Sakura-"+Guid.NewGuid().ToString("N"))).FullName;
+            string ini=Path.Combine(folder,"Sakura.ini");
+            try
+            {
+                panel.Demo=false;
+                Choose("fps30");
+                if (Preferences.Load(folder).Fps!=30) throw new Exception("Automatic save failed.");
+                using (File.Open(ini,FileMode.Open,FileAccess.Read,FileShare.Read)) Choose("fps15");
+                if (panel.Error==null || panel.Options.Fps!=30 || Preferences.Load(folder).Fps!=30)
+                    throw new Exception("Settings rollback failed.");
+                Choose("dismiss"); Choose("fps15");
+                if (panel.Error!=null || Preferences.Load(folder).Fps!=15) throw new Exception("Save recovery failed.");
+                Close();
+            }
+            finally { File.Delete(ini); Directory.Delete(folder); }
         }
 
         void Tick(object sender,EventArgs e)
@@ -414,7 +604,7 @@ namespace Sakura.Studio
                     {
                         launch=false;
                         Finish();
-                        MessageBox.Show(this,ex.Message,Title);
+                        ShowError(ex.Message);
                         return;
                     }
                 }
@@ -435,7 +625,7 @@ namespace Sakura.Studio
             }
             panel.Time=now;
             panel.Enter=Art.Ease((now-entered)/.36);
-            if(panel.Page==3 || panel.Page==5)
+            if(panel.Page==3 || Picker(panel.Page))
             {
                 box.Opacity=panel.Enter;
                 if(panel.Enter==1) heartbeat.Stop();
@@ -448,9 +638,10 @@ namespace Sakura.Studio
         {
             public Valley Scene;
             public double Seconds;
+            public Rect Slice;
             protected override void OnRender(DrawingContext g)
             {
-                if (Scene!=null) Reveal.Paint(g,Scene,Seconds,ActualWidth,ActualHeight);
+                if (Scene!=null) Reveal.Paint(g,Scene,Seconds,ActualWidth,ActualHeight,Slice);
             }
         }
     }

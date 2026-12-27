@@ -20,6 +20,8 @@ namespace Sakura.Rendering
             lastSky = bucket;
         }
 
+        readonly Landscape.Dot[][] letters;
+        readonly double stretch;
         internal readonly Landscape.Stamp[] flowers;
         internal readonly int[] slope = new int[1440 - Shore], blend = new int[320];
         internal readonly double[] rowPhase = new double[1440 - Shore];
@@ -37,6 +39,8 @@ namespace Sakura.Rendering
 
         internal SceneRenderer(Landscape landscape, int seed)
         {
+            letters = landscape.Letters;
+            stretch = landscape.Stretch;
             width = landscape.Width;
             heightPixels = landscape.Height;
             scale = landscape.Scale;
@@ -84,7 +88,7 @@ namespace Sakura.Rendering
             for (int i = 1; i <= 247; i++)
             {
                 int x = 128 + (i * 129703) % 2389, y = 19 + ((i * 2371 + i * i * 91) % 434);
-                if (SkyPainter.OnMoon(x, y)) continue;
+                if (painter.OnMoon(x, y)) continue;
                 double glimmer = .46 + .4 * Math.Sin(t * (.6 + i % 12 * .094) + i * 1.47);
                 Spark(x, y, 0xadf4ff, glimmer * glimmer * painter.Night, 3 + i % 4);
             }
@@ -99,7 +103,7 @@ namespace Sakura.Rendering
                         break;
                     double b = Clamp(a * 4) * Clamp((1.3 - a) * 2.2) * Sq(1 - i / 105.0);
                     int x = (int)(mx - 490 * a), y = (int)(my + 218 * a);
-                    if (!SkyPainter.OnMoon(x, y)) Spark(x, y, 0xa0eaff, b * .62 * painter.Night, i < 5 ? 7 : 2);
+                    if (!painter.OnMoon(x, y)) Spark(x, y, 0xa0eaff, b * .62 * painter.Night, i < 5 ? 7 : 2);
                 }
             }
         }
@@ -117,8 +121,40 @@ namespace Sakura.Rendering
             shine = (int)((72 + 46 * chop) * painter.Strength);
         }
 
-        internal void Petals(Petal[] petals, double t)
+        void Glints(World state)
         {
+            double age=state.Time-state.GlintTime;
+            if (age<.12 || age>5.4) return;
+            const string text=Landscape.Credit;
+            double fade=Clamp((5.4-age)/1.8);
+            double gain=(scale==1 ? .82 : .45)/Math.Sqrt(stretch);
+            for (int i=0; i<text.Length; i++)
+            {
+                int offset=(i-text.Length/2)*16;
+                double phase=age-.12-Math.Abs(offset)/132.0;
+                if (phase<=0) continue;
+                double reveal=Clamp(phase/.58);
+                int x=state.GlintX+(int)Math.Round(offset/stretch);
+                int y=state.GlintY+23;
+                int cell=1+x/8+(1+(y-Shore)/3)*stride;
+                double wave=state.Lake.Heights[cell];
+                double dy=Math.Sin(offset*.052-age*2.6)*(1.1+5*(1-reveal*fade))+
+                    Math.Max(-2,Math.Min(2,wave*6));
+                double power=gain*fade*reveal*(.88+.12*Math.Sin(i*1.6+age*3));
+                foreach (var dot in letters[text[i]])
+                {
+                    int px=x+(int)Math.Round((2*dot.X+Math.Sin(dot.Y+age*4)*(1-fade)*7)/stretch);
+                    int py=y+(int)Math.Round(2*dot.Y+dy);
+                    Spark(px,py,0xffb3ce,power*dot.Alpha,3);
+                }
+            }
+        }
+
+        internal void Petals(World state)
+        {
+            if (Options.Petals) Glints(state);
+            var petals=state.Petals;
+            double t=state.Time;
             for (int i = 0; Options.Petals && i < petals.Length; i++)
             {
                 Petal p = petals[i];

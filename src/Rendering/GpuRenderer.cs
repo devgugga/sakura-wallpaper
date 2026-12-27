@@ -18,11 +18,31 @@ namespace Sakura.Rendering
         readonly System.Collections.BitArray land;
         int count;
 
-        public GpuRenderer(Landscape landscape, int seed, IntPtr window) : base(landscape, seed)
+        public GpuRenderer(Landscape landscape, int seed, IntPtr window)
+            : this(landscape, seed, new[] { window }, null) {}
+
+        // Windows are ordered left to right. Edges use world coordinates so
+        // Detailed and Eco assign exactly the same scenery to each display.
+        public GpuRenderer(Landscape landscape, int seed, IntPtr[] windows, int[] edges) : base(landscape, seed)
         {
+            if (windows == null || windows.Length == 0 || Array.IndexOf(windows, IntPtr.Zero) >= 0)
+                throw new ArgumentException("At least one valid window is required.", "windows");
+            int[] pixels = null;
+            if (edges != null)
+            {
+                if (edges.Length != windows.Length + 1 || edges[0] != 0 || edges[windows.Length] != World.Width)
+                    throw new ArgumentException("Display edges must span the full scene.", "edges");
+                pixels = new int[edges.Length];
+                for (int i = 1; i < edges.Length; i++)
+                {
+                    if (edges[i] <= edges[i - 1] || (edges[i] & 1) != 0)
+                        throw new ArgumentException("Display edges must increase and align to Eco pixels.", "edges");
+                    pixels[i] = edges[i] / scale;
+                }
+            }
             try
             {
-                gpu.Open(window, width, heightPixels);
+                gpu.Open(windows, width, heightPixels, pixels);
                 var shaders = new ResourceManager("Scene", typeof(GpuRenderer).Assembly);
                 try
                 {
@@ -48,7 +68,7 @@ namespace Sakura.Rendering
                 SetTime(DateTime.UtcNow);
 
                 // One batch holds either stars + canopy or petals + fireflies.
-                int lines = (Math.Max(flowers.Length + 247 + 105, 220 * 2 + 92) + 127) / 128;
+                int lines = (Math.Max(flowers.Length + 247 + 105, 220 * 2 + 92 + Landscape.Credit.Length * 320) + 127) / 128;
                 sprites = gpu.Texture(256, lines, D3D11.Float4, dynamic: true);
                 instances = new float[lines * 128 * 8];
             }
@@ -216,12 +236,13 @@ namespace Sakura.Rendering
             }
             Flush();
             Lake(state);
-            Petals(state.Petals, state.Time);
+            Petals(state);
             Flush();
         }
 
         public bool Present() { return gpu.Present(); }
         public int[] ReadBack() { return gpu.ReadBack(); }
+        public int[] ReadDisplay(int index) { return gpu.ReadDisplay(index); }
         public void Dispose() { gpu.Dispose(); }
     }
 }

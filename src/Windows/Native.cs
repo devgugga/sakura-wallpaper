@@ -61,6 +61,9 @@ namespace Sakura.Windows
             public Rect Bounds, Work;
             public uint Flags;
         }
+        internal delegate bool MonitorProc(IntPtr screen, IntPtr dc, IntPtr rect, IntPtr data);
+        [DllImport(U)]
+        internal static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorProc callback, IntPtr data);
         [DllImport(U)]
         internal static extern IntPtr MonitorFromPoint(Point point, uint flags);
         [DllImport(U, CharSet = CharSet.Unicode)]

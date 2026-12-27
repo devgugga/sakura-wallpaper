@@ -194,9 +194,9 @@ namespace Sakura.Studio
         public readonly Arrival Simulation;
         readonly CpuRenderer renderer;
         int last = -1;
-        public Valley(string dir, Preferences options, DateTime time)
+        public Valley(string dir, Preferences options, DateTime time, double stretch = 1)
         {
-            var art = new Landscape(System.IO.Path.Combine(dir, "Sakura.bin"), options.Eco);
+            var art = new Landscape(System.IO.Path.Combine(dir, "Sakura.bin"), options.Eco, stretch);
             Simulation = new Arrival(art.Anchors);
             renderer = new CpuRenderer(art, Arrival.Seed) { Options = options };
             renderer.SetTime(time, true);

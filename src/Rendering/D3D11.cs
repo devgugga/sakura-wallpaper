@@ -11,7 +11,8 @@ namespace Sakura.Rendering
         internal const int Bgra = 87, R8UInt = 62;
         internal const int Float = 41, Float4 = 2;
         readonly List<IntPtr> owned = new List<IntPtr>();
-        IntPtr chain, device, context, back, blend;
+        IntPtr device, context, frame, blend;
+        Display[] displays;
         int width, height;
         public IntPtr Output { get; private set; }
 
@@ -41,6 +42,9 @@ namespace Sakura.Rendering
             int flags, IntPtr levels, int levelCount, int sdk, ref SwapDesc desc, out IntPtr chain,
             out IntPtr device, out int level, out IntPtr context);
 
+        delegate int GetAdapter(IntPtr self, out IntPtr adapter);
+        delegate int GetParent(IntPtr self, ref Guid iid, out IntPtr parent);
+        delegate int CreateSwapChain(IntPtr self, IntPtr device, ref SwapDesc desc, out IntPtr chain);
         delegate int GetBuffer(IntPtr self, int index, ref Guid iid, out IntPtr buffer);
         delegate int Swap(IntPtr self, int sync, int flags);
         delegate int CreateTexture(IntPtr self, ref TextureDesc desc, IntPtr data, out IntPtr texture);
@@ -64,7 +68,13 @@ namespace Sakura.Rendering
         delegate void CopyRegion(IntPtr self, IntPtr dest, int index, int x, int y, int z, IntPtr src, int subresource, ref Box box);
         delegate void Copy(IntPtr self, IntPtr dest, IntPtr source);
 
-        Swap swap;
+        struct Display
+        {
+            public IntPtr Chain, Buffer;
+            public Swap Present;
+            public Box Source;
+        }
+
         SetView setView;
         SetTarget setTarget;
         SetBlend setBlend;
@@ -98,26 +108,74 @@ namespace Sakura.Rendering
             return resource;
         }
 
-        public void Open(IntPtr window, int w, int h)
+        IntPtr Factory()
+        {
+            // Reuse the factory belonging to this device, even when the
+            // operating system selected a non-default adapter for Sakura.
+            var dxgiId = new Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
+            var factoryId = new Guid("7b7166ec-21c7-44ae-b21a-c9ae321ae369");
+            IntPtr dxgi, adapter, factory;
+            Check(Marshal.QueryInterface(device, ref dxgiId, out dxgi));
+            Own(dxgi);
+            Check(Method<GetAdapter>(dxgi, 7)(dxgi, out adapter));
+            Own(adapter);
+            Check(Method<GetParent>(adapter, 6)(adapter, ref factoryId, out factory));
+            return Own(factory);
+        }
+
+        public void Open(IntPtr[] windows, int w, int h, int[] edges)
         {
             width = w;
             height = h;
+            displays = new Display[windows.Length];
+            for (int i = 0; i < displays.Length; i++)
+                displays[i].Source = new Box {
+                    Left = edges == null ? 0 : edges[i], Right = edges == null ? w : edges[i + 1],
+                    Bottom = h, Back = 1 };
+
             // Windowed discard presentation works on the layered Explorer child.
-            var desc = new SwapDesc { Width = w, Height = h, Format = Bgra, Divisor = 1,
-                Samples = 1, Usage = 0x20, Count = 1, Window = window, Windowed = 1 };
+            var desc = new SwapDesc { Width = displays[0].Source.Right, Height = h, Format = Bgra, Divisor = 1,
+                Samples = 1, Usage = 0x20, Count = 1, Window = windows[0], Windowed = 1 };
             int level;
             Check(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7,
-                ref desc, out chain, out device, out level, out context));
+                ref desc, out displays[0].Chain, out device, out level, out context));
             Own(device);
-            Own(chain);
+            Own(displays[0].Chain);
             Own(context);
             if (level < 0xb000)
                 throw new NotSupportedException("Direct3D feature level 11.0 required.");
+            if (displays.Length > 1)
+            {
+                var factory = Factory();
+                var create = Method<CreateSwapChain>(factory, 10);
+                for (int i = 1; i < displays.Length; i++)
+                {
+                    desc.Width = displays[i].Source.Right - displays[i].Source.Left;
+                    desc.Window = windows[i];
+                    Check(create(factory, device, ref desc, out displays[i].Chain));
+                    Own(displays[i].Chain);
+                }
+            }
             var iid = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
-            Check(Method<GetBuffer>(chain, 9)(chain, 0, ref iid, out back));
-            Own(back);
-            Output = View(back, true);
-            swap = Method<Swap>(chain, 8);
+            for (int i = 0; i < displays.Length; i++)
+            {
+                var chain = displays[i].Chain;
+                Check(Method<GetBuffer>(chain, 9)(chain, 0, ref iid, out displays[i].Buffer));
+                Own(displays[i].Buffer);
+                displays[i].Present = Method<Swap>(chain, 8);
+            }
+            // Keep the original direct-to-backbuffer path for one monitor.
+            // Multiple displays share one completed scene, copied on the GPU.
+            if (displays.Length == 1)
+                frame = displays[0].Buffer;
+            else
+            {
+                var target = Describe(width, height, Bgra);
+                target.Bind = 0x20; // D3D11_BIND_RENDER_TARGET
+                Check(Method<CreateTexture>(device, 5)(device, ref target, IntPtr.Zero, out frame));
+                Own(frame);
+            }
+            Output = View(frame, true);
             setView = Method<SetView>(context, 44);
             setTarget = Method<SetTarget>(context, 33);
             setBlend = Method<SetBlend>(context, 35);
@@ -280,12 +338,24 @@ namespace Sakura.Rendering
             draw(context, sprites ? 6 : 3, count, 0, 0);
         }
 
+        void CopyDisplay(int index)
+        {
+            if (displays.Length == 1) return;
+            copyRegion(context, displays[index].Buffer, 0, 0, 0, 0, frame, 0, ref displays[index].Source);
+        }
+
         public bool Present()
         {
-            int result = swap(chain, 0, 0);
-            Check(result);
-            // DXGI_STATUS_OCCLUDED is not an error, but no frame was displayed.
-            return result == 0;
+            for (int i = 0; i < displays.Length; i++) CopyDisplay(i);
+            bool visible = false;
+            for (int i = 0; i < displays.Length; i++)
+            {
+                int result = displays[i].Present(displays[i].Chain, 0, 0);
+                Check(result);
+                // An occluded secondary window must not block the visible desktop.
+                if (result == 0) visible = true;
+            }
+            return visible;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -301,24 +371,37 @@ namespace Sakura.Rendering
         // Explicit validation only. Live frames never make a round trip to system RAM.
         public int[] ReadBack()
         {
-            TextureDesc desc = Describe(width, height, Bgra);
+            return ReadSurface(frame, width);
+        }
+
+        public int[] ReadDisplay(int index)
+        {
+            if ((uint)index >= displays.Length) throw new ArgumentOutOfRangeException("index");
+            CopyDisplay(index);
+            var display = displays[index];
+            return ReadSurface(display.Buffer, display.Source.Right - display.Source.Left);
+        }
+
+        int[] ReadSurface(IntPtr source, int columns)
+        {
+            TextureDesc desc = Describe(columns, height, Bgra);
             desc.Usage = 3;
             desc.Access = 0x20000;
             IntPtr staging;
             Check(Method<CreateTexture>(device, 5)(device, ref desc, IntPtr.Zero, out staging));
             try
             {
-                copy(context, staging, back);
+                copy(context, staging, source);
                 Mapped mapped;
-                Check(Method<Map>(context, 14)(context, staging, 0, 1, 0, out mapped));
+                Check(map(context, staging, 0, 1, 0, out mapped));
                 try
                 {
-                    var pixels = new int[width * height];
+                    var pixels = new int[columns * height];
                     for (int y = 0; y < height; y++)
-                        Marshal.Copy(IntPtr.Add(mapped.Data, y * mapped.Pitch), pixels, y * width, width);
+                        Marshal.Copy(IntPtr.Add(mapped.Data, y * mapped.Pitch), pixels, y * columns, columns);
                     return pixels;
                 }
-                finally { Method<Unmap>(context, 15)(context, staging, 0); }
+                finally { unmap(context, staging, 0); }
             }
             finally { Marshal.Release(staging); }
         }

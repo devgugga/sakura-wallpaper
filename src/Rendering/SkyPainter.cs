@@ -15,17 +15,21 @@ namespace Sakura.Rendering
         readonly int scale, width;
         public int LightX, WaterColor, Glint;
         public double Night, Strength;
+        // Compensate the sky disks for the final horizontal expansion.
+        readonly double Stretch;
         int top, middle, bottom, light, haze;
         double sunY, sunX, warm, day, morning, moon;
         const int MoonX = 771, MoonY = 335;
         const string Alphabet = ".:-~+i=x*%#@8Aa/{}01&";
-        public static bool OnMoon(int x,int y){
-            return (x-MoonX)*(x-MoonX)+(y-MoonY)*(y-MoonY)<144*144;
+        public bool OnMoon(int x,int y){
+            double dx = (x - MoonX) * Stretch;
+            return dx * dx + (y-MoonY)*(y-MoonY)<144*144;
         }
 
         public SkyPainter(Landscape art)
         {
             this.art = art;
+            Stretch = art.Stretch;
             scale = art.Scale;
             width = art.Width;
             for (int j = 0; j < Rows; j++)
@@ -100,9 +104,9 @@ namespace Sakura.Rendering
                 for (int i = 0; i < Columns; i++)
                 {
                     int x = i * Step, k = j * Columns + i;
-                    double dx = x - sunX, dy = y - sunY;
+                    double dx = (x - sunX) * Stretch, dy = y - sunY;
                     double distance = dx * dx + dy * dy;
-                    double mx = x - MoonX, my = y - MoonY;
+                    double mx = (x - MoonX) * Stretch, my = y - MoonY;
                     double lunar = mx * mx + my * my;
                     double glow = Night * (.12 + .88 * moon) * (.53 * Math.Exp(-lunar / 236000) + .7 * Math.Exp(-lunar / 45300));
                     int col = Rgb.Add(baseColor, Rgb.Color(0x4087ad, glow));
@@ -232,10 +236,11 @@ namespace Sakura.Rendering
                     continue;
                 for (int i = -edge; i <= edge; i += scale)
                 {
-                    double distance = Math.Sqrt(i * i + j * j);
+                    double dx = i * Stretch;
+                    double distance = Math.Sqrt(dx * dx + j * j);
                     if (distance > r + 1)
                         continue;
-                    double x = i / r, v = j / r, z = Math.Sqrt(Math.Max(0, 1 - x * x - v * v));
+                    double x = dx / r, v = j / r, z = Math.Sqrt(Math.Max(0, 1 - x * x - v * v));
                     double lit = lunar ? Smooth(-.026, .026, tilt * (.966 * x - .259 * v) + front * z) : 1;
                     int color;
                     if (lunar)
@@ -254,7 +259,7 @@ namespace Sakura.Rendering
             for (int j = -136; j <= 136; j += 8)
                 for (int i = -138; i <= 138; i += 6)
                 {
-                    double x = i / r, v = j / r;
+                    double x = i * Stretch / r, v = j / r;
                     if (x * x + v * v > .955)
                         continue;
                     double z = Math.Sqrt(1 - x * x - v * v);

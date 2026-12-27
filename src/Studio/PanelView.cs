@@ -6,7 +6,7 @@ using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Automation;
 using Sakura.Application;
-using Forms = System.Windows.Forms;
+using Bounds = System.Drawing.Rectangle;
 
 namespace Sakura.Studio
 {
@@ -14,15 +14,75 @@ namespace Sakura.Studio
     {
         public int Page;
         public double Time, Growth, Enter = 1;
-        public ImageSource Landscape;
+        public ImageSource Landscape, Panorama;
+        public double Stretch { get; private set; }
         public Preferences Options;
         public bool Setup, Startup, Active, Busy, Demo, Installed;
-        public string Notice;
+        public string Notice, Error, ErrorTitle;
+        public bool Frozen;
         public string UpdateLabel = Ui.Check;
         public bool UpdateAvailable;
         public Action<string> Chosen;
-        public Forms.Screen[] Displays = Forms.Screen.AllScreens;
-        public int Display;
+        public const int LanguagesPage = 5, DisplaysPage = 6;
+        public int Display { get; private set; }
+        Bounds[] screens;
+        int[] order, edges;
+        int primary;
+
+        // Keep Windows numbering for labels, but always place previews and
+        // landscape slices in physical order, including negative coordinates.
+        public void SetDisplays(Bounds[] bounds,int main)
+        {
+            screens=bounds;
+            primary=Display=main;
+            order=new int[bounds.Length];
+            var areas=new DisplayArea[bounds.Length];
+            for (int i=0;i<bounds.Length;i++)
+            {
+                order[i]=i;
+                if(bounds[i].Contains(Options.X,Options.Y)) Display=i;
+            }
+            Array.Sort(order,delegate(int a,int b) {
+                int x=bounds[a].X.CompareTo(bounds[b].X);
+                return x!=0 ? x : bounds[a].Y.CompareTo(bounds[b].Y);
+            });
+            for (int i=0;i<order.Length;i++)
+            {
+                var b=bounds[order[i]];
+                areas[i]=new DisplayArea(b.X,b.Y,b.Width,b.Height);
+            }
+            edges=bounds.Length>1 && DisplayLayout.Horizontal(areas) ? DisplayLayout.Edges(areas) : null;
+            Stretch=edges==null ? 1 : DisplayLayout.Stretch(areas);
+        }
+
+        public DisplayMode Mode
+        {
+            get
+            {
+                if (screens.Length<2 || (Options.Mode==DisplayMode.Span && edges==null))
+                    return DisplayMode.Single;
+                return Options.Mode;
+            }
+        }
+
+        public void SelectDisplay(DisplayMode mode,int display)
+        {
+            if (display<0 || display>=screens.Length || (mode==DisplayMode.Span && edges==null)
+                || (mode==DisplayMode.Duplicate && screens.Length<2)) return;
+            Display=display;
+            Options.Mode=mode;
+            Options.X=screens[display].X;
+            Options.Y=screens[display].Y;
+            InvalidateVisual();
+        }
+
+        public Rect Slice(int display)
+        {
+            if (Mode!=DisplayMode.Span) return new Rect(0,0,1,1);
+            int i=Array.IndexOf(order,display);
+            double width=edges[edges.Length-1];
+            return new Rect(edges[i]/width,0,(edges[i+1]-edges[i])/width,1);
+        }
         const uint White = Art.White, Mist = Art.Mist, Pink = Art.Pink, Dark = 0x0b0f1a;
         string over;
         DrawingContext g;
@@ -45,8 +105,9 @@ namespace Sakura.Studio
             InvalidateVisual();
         }
 
-        bool Hit(string id, string name, double x, double y, double w, double h)
+        bool Hit(string id, string name, double x, double y, double w, double h, bool enabled=true)
         {
+            if (Error!=null && id!="dismiss") return false;
             if (index == buttons.Count)
             {
                 var b = new Button { Width=w, Height=h, Opacity=0, Cursor=Cursors.Hand, Tag=id };
@@ -60,10 +121,11 @@ namespace Sakura.Studio
                 Children.Add(b);
             }
             var button = buttons[index++];
+            button.IsEnabled=enabled;
             AutomationProperties.SetName(button,name);
             if (button.IsKeyboardFocused)
                 g.DrawRoundedRectangle(null,new Pen(Art.Ink(White),1.6),new Rect(x-3,y-3,w+6,h+6),12,12);
-            return over == id || button.IsKeyboardFocused;
+            return enabled && (over == id || button.IsKeyboardFocused);
         }
         void Label(string s, double x, double y, double size=15, uint color=White, bool bold=false)
         {
@@ -113,8 +175,9 @@ namespace Sakura.Studio
         }
         void Monitor(double x,double y,double w)
         {
-            var s=Displays[Display];
-            string name=Ui.Monitor+" "+(Display+1)+(s.Primary ? "  ·  "+Ui.Main:"");
+            var s=screens[Display];
+            string name=Mode==DisplayMode.Single ? DisplayName(Display) :
+                Mode==DisplayMode.Duplicate ? Ui.Duplicate : Ui.Span;
             bool hot=Hit("screen",Ui.Change+". "+name,x,y,w,44);
             g.DrawRoundedRectangle(Art.Ink(0x191f32,.95),new Pen(Art.Ink(White,hot?.48:.16),1),
                 new Rect(x,y,w,44),10,10);
@@ -122,12 +185,14 @@ namespace Sakura.Studio
             Art.Line(g,x+25.5,y+27,x+25.5,y+30,Mist);
             Art.Line(g,x+21,y+30,x+30,y+30,Mist);
             Art.Text(g,name,x+48,y+21,14,White,"Segoe UI",true,false,1,w-185);
-            Label(s.Bounds.Width+" × "+s.Bounds.Height,x+w-131,y+21,13,Mist);
-            if (Displays.Length>1)
-            {
-                Art.Line(g,x+w-27,y+20,x+w-22,y+25,Pink,1,1.6);
-                Art.Line(g,x+w-22,y+25,x+w-17,y+20,Pink,1,1.6);
-            }
+            string detail=Mode==DisplayMode.Single ? s.Width+" × "+s.Height : Ui.Displays+"  ·  "+screens.Length;
+            Art.Text(g,detail,x+w-131,y+21,13,Mist,"Segoe UI",false,false,1,90);
+            Art.Line(g,x+w-26,y+17,x+w-21,y+22,Pink,1,1.6);
+            Art.Line(g,x+w-21,y+22,x+w-26,y+27,Pink,1,1.6);
+        }
+        string DisplayName(int i)
+        {
+            return Ui.Monitor+" "+(i+1)+(i==primary ? "  ·  "+Ui.Main : "");
         }
         void Quality(double x,double y,double w)
         {
@@ -197,6 +262,102 @@ namespace Sakura.Studio
             }
         }
 
+        void DisplayPreview(int id,double x,double width,double height)
+        {
+            var screen=screens[id];
+            bool lit=Mode!=DisplayMode.Single || Display==id;
+            double middle=x+width/2;
+            string resolution=screen.Width+" × "+screen.Height;
+            bool hot=Hit("display-"+id,Ui.Single+" · "+DisplayName(id)+" · "+resolution,
+                x,290-height,width,height+79);
+            var color=hot || (lit && Mode==DisplayMode.Single) ? Pink : Mist;
+            var frame=new Rect(x,290-height,width,height);
+            g.DrawRoundedRectangle(Art.Ink(0x151c2b),new Pen(Art.Ink(color,hot?1:.52),1.4),frame,9,9);
+            if (lit)
+            {
+                var slice=Slice(id);
+                double imageWidth=(width-8)/slice.Width;
+                g.PushClip(new RectangleGeometry(new Rect(x+4,294-height,width-8,height-8),6,6));
+                g.DrawImage(Mode==DisplayMode.Span && Panorama!=null ? Panorama : Landscape,new Rect(x+4-slice.X*imageWidth,294-height,imageWidth,height-8));
+                g.Pop();
+            }
+            else Art.Text(g,(id+1).ToString(),middle,290-height/2,26,Mist,"Segoe UI",true,true,.55,width-8);
+            double foot=Math.Min(23,width*.16);
+            Art.Line(g,middle,291,middle,301,color,.62,3);
+            Art.Line(g,middle-foot,302,middle+foot,302,color,.62,2);
+            Art.Text(g,DisplayName(id),middle,328,15,hot?Pink:White,"Segoe UI",true,true,1,width);
+            Art.Text(g,resolution,middle,350,13,Mist,"Segoe UI",false,true,1,width);
+        }
+
+        void ModeButton(DisplayMode mode,string name,string description,double x,bool enabled)
+        {
+            bool selected=Mode==mode;
+            bool hot=Hit("mode-"+(int)mode,name+". "+description,x,388,250,56,enabled);
+            uint ink=selected || hot ? Pink : White;
+            if (!enabled) g.PushOpacity(.36);
+            g.DrawRoundedRectangle(Art.Ink(selected ? 0x45233bu : 0x1c2539u,hot?1:.80),
+                new Pen(Art.Ink(ink,selected?.85:hot?.52:.16),1),new Rect(x,388,250,56),12,12);
+            var pen=new Pen(Art.Ink(ink),1.4);
+            if (mode==DisplayMode.Single)
+            {
+                g.DrawRoundedRectangle(null,pen,new Rect(x+23,407,23,15),2,2);
+                Art.Line(g,x+30,426,x+39,426,ink,1,1.4);
+            }
+            else if (mode==DisplayMode.Duplicate)
+            {
+                g.DrawRoundedRectangle(null,pen,new Rect(x+21,406,19,13),2,2);
+                g.DrawRoundedRectangle(Art.Ink(selected?0x45233bu:0x1c2539u),pen,new Rect(x+28,412,19,13),2,2);
+            }
+            else
+            {
+                g.DrawRoundedRectangle(null,pen,new Rect(x+18,409,14,14),2,2);
+                g.DrawRoundedRectangle(null,pen,new Rect(x+36,409,14,14),2,2);
+                Art.Line(g,x+26,416,x+42,416,ink,1,1.4);
+            }
+            Art.Text(g,name,x+64,415,16,ink,"Segoe UI",true,false,1,145);
+            if (selected)
+            {
+                Art.Line(g,x+216,416,x+220,420,Pink,1,1.6);
+                Art.Line(g,x+220,420,x+229,411,Pink,1,1.6);
+            }
+            if (!enabled) g.Pop();
+        }
+
+        void DisplayPicker()
+        {
+            g.DrawRectangle(Art.Ink(Dark),null,new Rect(0,0,900,560));
+            Art.Glow(g,267,216,456,278,0x21436b,.42);
+            Art.Glow(g,675,208,391,248,0x712348,.30);
+            bool back=Hit("return",Ui.Back,43,25,116,40);
+            Arrow(64,45,-1,back?Pink:Mist);
+            Label(Ui.Back,84,44,14,back?Pink:Mist);
+            Art.Text(g,Ui.Displays,450,53,35,White,"Georgia",false,true,1,450);
+
+            // Preview the same normalized screen heights as the desktop. A 4K
+            // and a 1080p panel of equal aspect get equal landscape slices.
+            double total=0, gap=Math.Min(19,110.0/order.Length);
+            foreach (var b in screens) total+=b.Width/(double)b.Height;
+            double height=Math.Min(188,(780-gap*(order.Length-1))/total);
+            double x=(900-height*total-gap*(order.Length-1))/2;
+            foreach (int id in order)
+            {
+                var b=screens[id];
+                double w=height*b.Width/b.Height;
+                DisplayPreview(id,x,w,height);
+                x+=w+gap;
+            }
+
+            string spanHelp=screens.Length<2 ? Ui.ConnectHelp : edges==null ? Ui.HorizontalHelp : Ui.SpanHelp;
+            ModeButton(DisplayMode.Single,Ui.Single,Ui.SingleHelp,60,true);
+            ModeButton(DisplayMode.Duplicate,Ui.Duplicate,screens.Length<2?Ui.ConnectHelp:Ui.DuplicateHelp,325,screens.Length>1);
+            ModeButton(DisplayMode.Span,Ui.Span,spanHelp,590,edges!=null);
+            string message=Mode==DisplayMode.Single ? Ui.SingleHelp : Mode==DisplayMode.Duplicate ?
+                Ui.DuplicateHelp : Ui.SpanHelp;
+            Art.Text(g,message,450,480,16,White,"Segoe UI",false,true,1,780);
+            if (edges==null)
+                Art.Text(g,spanHelp,450,508,14,Mist,"Segoe UI",false,true,1,780);
+        }
+
         void Welcome()
         {
             LanguageButton(61,21);
@@ -252,7 +413,7 @@ namespace Sakura.Studio
             g.Pop();
             Art.Logo(g,63,322,61);
             Title("Sakura",35,384,43);
-            Label(Demo ? Ui.Local : Active ? Ui.Active : Ui.Paused,39,429,15,Mist);
+            Label(Demo ? Ui.Local : Active && !Frozen ? Ui.Active : Ui.Paused,39,429,15,Mist);
             Play(35,474);
             Art.Text(g,Ui.Scene,404,57,33,White,"Georgia",false,false,1,224);
             LanguageButton(642,37);
@@ -285,8 +446,12 @@ namespace Sakura.Studio
                 bool hot=Hit("home",Ui.Home,407,494,155,44);
                 Label(Ui.Home,407,517,14,hot?Pink:Mist,true);
             }
-            else Label(Ui.Saved,407,517,14,Mist);
-            Primary("apply",Demo&&Setup?Ui.Install:Active&&!Demo?Ui.Pause:Ui.Apply,641,492,206);
+            else
+            {
+                g.DrawEllipse(Art.Ink(Active && !Frozen ? Pink : Mist),null,new Point(412,517),3,3);
+                Art.Text(g,Active && !Frozen ? Ui.AutoSave : Ui.Saved,424,516,13,Mist,"Segoe UI",false,false,1,203);
+            }
+            Primary("apply",Demo&&Setup?Ui.Install:Active&&!Demo?(Frozen?Ui.ContinueAnimation:Ui.Pause):Ui.Apply,641,492,206);
         }
 
         // Keep real native focusable buttons above the drawing. The artwork
@@ -302,7 +467,8 @@ namespace Sakura.Studio
             g = context;
             index = 0;
             g.PushClip(new RectangleGeometry(new Rect(0,0,900,560),22,22));
-            if (Page==5) Languages();
+            if (Page==DisplaysPage) DisplayPicker();
+            else if (Page==LanguagesPage) Languages();
             else if (Page==4)
             {
                 Cover();
@@ -319,6 +485,20 @@ namespace Sakura.Studio
             }
             else Settings();
             if (Page!=4) DrawClose();
+            if (Error!=null)
+            {
+                g.DrawRectangle(Art.Ink(0x050815,.76),null,new Rect(0,0,900,560));
+                g.DrawRoundedRectangle(Art.Ink(0x111623),new Pen(Art.Ink(Mist,.26),1),new Rect(192,167,516,226),20,20);
+                Art.Glow(g,253,222,150,95,0xb23b74,.12);
+                Art.Logo(g,244,219,38);
+                Art.Text(g,ErrorTitle,278,218,23,White,"Georgia",false,false,1,395);
+                var description=new FormattedText(Error,System.Globalization.CultureInfo.CurrentUICulture,
+                    FlowDirection.LeftToRight,new Typeface("Segoe UI"),15,Art.Ink(Mist),1.0)
+                    { MaxTextWidth=446, MaxTextHeight=64, Trimming=TextTrimming.CharacterEllipsis };
+                g.DrawText(description,new Point(227,253));
+                Primary("dismiss",Ui.Close,512,322,162);
+                AutomationProperties.SetName(buttons[0],ErrorTitle+". "+Error+". "+Ui.Close);
+            }
             g.DrawRoundedRectangle(null,new Pen(Art.Ink(0xcad7ff,.21),1.5),new Rect(.5,.5,899,559),22,22);
             g.Pop();
             g = null;

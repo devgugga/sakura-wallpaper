@@ -9,7 +9,7 @@ using Sakura.Rendering;
 
 namespace Sakura.Windows
 {
-    // One borderless child of the desktop. No startup entry or wallpaper setting is changed.
+    // One simulation and one render thread drive every active desktop output.
     internal static class Desktop
     {
         const string StopName = Preferences.Stop;
@@ -23,7 +23,8 @@ namespace Sakura.Windows
         [DllImport("gdi32.dll")]
         static extern bool GdiFlush();
         static Arrival arrival;
-        static Native.Point origin;
+        static Outputs outputs;
+        static bool displaysChanged, testLayouts;
         static bool applying;
         static readonly IntPtr Z = IntPtr.Zero;
         static readonly Native.WndProc proc = Window;
@@ -38,7 +39,6 @@ namespace Sakura.Windows
         const string FrameProperty = "Sakura.PresentedFrames";
         static Landscape landscape;
         static bool closed, preview, dirty, raised, paused, testing;
-        static Native.Rect work;
         static DateTime? overrideUtc;
         static double interactiveUntil;
         static bool refresh;
@@ -99,7 +99,6 @@ namespace Sakura.Windows
             return true;
         }
 
-        static int screenW, screenH;
         static void Detect()
         {
             shell = Native.FindWindow("Progman", null);
@@ -133,56 +132,20 @@ namespace Sakura.Windows
             }
         }
 
-        static void SelectDisplay()
+        static void PrepareWindows()
         {
-            var info = new Native.Display { Size = Marshal.SizeOf(typeof(Native.Display)) };
-            var target = new Native.Point { x = settings.X, y = settings.Y };
-            if (!Native.GetMonitorInfo(Native.MonitorFromPoint(target, 1), ref info))
-                throw new InvalidOperationException(Ui.DisplayError);
-            screenW = info.Bounds.r - info.Bounds.l;
-            screenH = info.Bounds.b - info.Bounds.t;
-            work = info.Work;
-            origin = new Native.Point { x = info.Bounds.l, y = info.Bounds.t };
+            if (!preview)
+            {
+                Detect();
+                if (host == Z) throw new Exception(Ui.LayerError);
+            }
+            outputs = new Outputs(preview, testing, host, view, raised, proc);
+            outputs.Arrange(settings);
+            hwnd = outputs.Handles[0];
         }
 
         static void Create()
         {
-            SelectDisplay();
-            if (!preview)
-            {
-                Detect();
-                if (host == Z)
-                    throw new Exception(Ui.LayerError);
-            }
-
-            Native.ClassInfo info = new Native.ClassInfo
-            {
-                name = "MoonlitSakuraWindow",
-                proc = proc,
-                inst = Native.GetModuleHandle(null),
-                cursor = Native.LoadCursor(Z, (IntPtr)32512)
-            };
-            if (Native.RegisterClass(ref info) == 0)
-                throw new Exception(Ui.WindowError);
-            uint ex = preview ? 0u : 0x08000080u | (raised ? 0x80000u : 0u);
-            uint style = preview ? 0x00ca0000u : 0x40000000u;
-            int w = preview ? Math.Min(1280, screenW * 3 / 4) : screenW, h = preview ? w * 9 / 16 + 38 : screenH;
-            if (preview)
-            {
-                origin.x = (screenW - w) / 2;
-                origin.y = (screenH - h) / 2;
-            }
-            else if (!Native.ScreenToClient(host, ref origin))
-                throw new Exception(Ui.DisplayError);
-            hwnd = Native.CreateWindowEx(ex, info.name, "Sakura    ·    "+Ui.Tour, style, origin.x, origin.y, w, h, host, Z, info.inst, Z);
-            if (hwnd == Z)
-            {
-                int error = Marshal.GetLastWin32Error();
-                throw new Exception(Ui.WindowError+" Win32 " + error + " — " + new System.ComponentModel.Win32Exception(error).Message);
-            }
-
-            if (raised && !Native.SetLayeredWindowAttributes(hwnd, 0, 255, 2))
-                throw new Exception(Ui.LayerError);
             InitializeRenderer();
             Configure();
             if (arrival != null)
@@ -194,15 +157,12 @@ namespace Sakura.Windows
                 return;
             if (!preview)
                 Render(0);
-            if (preview)
-                Native.ShowWindow(hwnd, 5);
-            else if (!Native.SetWindowPos(hwnd, raised ? view : Z, origin.x, origin.y, w, h, 0x50))
-                throw new Exception(Ui.LayerError);
+            outputs.Show();
         }
 
         static IntPtr Window(IntPtr h, uint m, IntPtr w, IntPtr l)
         {
-            if (m == 2 || m == 16 || (m == 256 && w == (IntPtr)27))
+            if ((m == 2 && h == hwnd) || m == 16 || (m == 256 && w == (IntPtr)27))
             {
                 closed = true;
                 return Z;
@@ -228,64 +188,17 @@ namespace Sakura.Windows
             if (m == 132 && !preview)
                 return (IntPtr)(-1);
             if (m == 126 && !preview)
-                closed = true;
+                displaysChanged = true;
             return Native.DefWindowProc(h, m, w, l);
         }
 
-        static bool FillsWorkArea(IntPtr window)
-        {
-            Native.Rect rect;
-            if (window == Z || window == shell || window == host || window == view || window == hwnd || window == Native.GetAncestor(view, 2) || Native.IsIconic(window) || !Native.GetWindowRect(window, out rect))
-                return false;
-            return rect.l <= work.l + 2 && rect.t <= work.t + 2 && rect.r >= work.r - 2 && rect.b >= work.b - 2;
-        }
-
-        static bool Covered()
-        {
-            if (preview)
-                return Native.IsIconic(hwnd);
-            IntPtr desktop = Native.OpenInputDesktop(0, false, 1);
-            if (desktop == Z)
-                return true;
-            Native.CloseDesktop(desktop);
-            if (FillsWorkArea(Native.GetForegroundWindow()))
-                return true;
-            // A maximized window on the primary screen may no longer have focus
-            // when the user is working on another display.
-            var center = new Native.Point
-            {
-                x = (work.l + work.r) / 2,
-                y = (work.t + work.b) / 2
-            };
-            return FillsWorkArea(Native.GetAncestor(Native.WindowFromPoint(center), 2));
-        }
-
-        static int lastX = -1, lastY;
+        static int lastX = -1, lastY, lastDisplay = -1;
         static void Pointer(double now)
         {
-            Native.Point q;
-            Native.Rect r;
-            if (!Native.GetCursorPos(out q) || !Native.GetClientRect(hwnd, out r) || r.r <= 0 || r.b <= 0)
-            {
-                lastX = -1;
-                return;
-            }
-
-            IntPtr hit = Native.WindowFromPoint(q);
-            if (hit != hwnd && (preview || Native.GetAncestor(hit, 2) != Native.GetAncestor(view, 2)))
-            {
-                lastX = -1;
-                return;
-            }
-
-            if (!Native.ScreenToClient(hwnd, ref q) || q.x < 0 || q.y < 0 || q.x >= r.r || q.y >= r.b)
-            {
-                lastX = -1;
-                return;
-            }
-
-            int x = q.x * 2560 / r.r, y = q.y * 1440 / r.b;
-            if (lastX >= 0)
+            int x, y;
+            int display = outputs.Pointer(out x, out y);
+            // A boundary crossing must never become a swipe across the world.
+            if (display >= 0 && display == lastDisplay && lastX >= 0)
             {
                 int dx = x - lastX, dy = y - lastY;
                 if (dx * dx + dy * dy > 4)
@@ -295,6 +208,7 @@ namespace Sakura.Windows
                 }
             }
 
+            lastDisplay = display;
             lastX = x;
             lastY = y;
         }
@@ -308,7 +222,7 @@ namespace Sakura.Windows
             }
             renderer = new CpuRenderer(landscape, seed);
             renderer.Options = settings;
-            if (overrideUtc.HasValue) renderer.SetTime(overrideUtc.Value, true);
+            renderer.SetTime(overrideUtc ?? DateTime.UtcNow);
             wallpaper = new Wallpaper(world, renderer);
         }
 
@@ -318,7 +232,7 @@ namespace Sakura.Windows
             {
                 try
                 {
-                    gpu = new GpuRenderer(landscape, seed, hwnd);
+                    gpu = new GpuRenderer(landscape, seed, outputs.Handles, outputs.Edges);
                     renderer = gpu;
                     wallpaper = new Wallpaper(world, renderer);
                     return;
@@ -342,30 +256,50 @@ namespace Sakura.Windows
             refresh = settings.Night;
         }
 
-        static void Reload()
+        static void Reload(Preferences next)
         {
-            var previous = settings;
-            settings = Preferences.Load(directory);
+            bool layout = displaysChanged || settings.Mode != next.Mode ||
+                settings.X != next.X || settings.Y != next.Y;
+            bool quality = settings.Eco != next.Eco;
+            bool lighting = settings.Night != next.Night;
+            settings = next;
+            displaysChanged = false;
             Ui.LanguageTag = settings.Language;
-            if (previous.X != settings.X || previous.Y != settings.Y)
-            {
-                SelectDisplay();
-                if (!Native.ScreenToClient(host, ref origin) ||
-                    !Native.SetWindowPos(hwnd, raised ? view : Z, origin.x, origin.y, screenW, screenH, 0x50))
-                    throw new InvalidOperationException(Ui.MoveError);
-            }
-            if (previous.Eco != settings.Eco)
+            if (layout || quality)
             {
                 if (gpu != null) gpu.Dispose();
                 gpu = null;
-                landscape = new Landscape(Path.Combine(directory, "Sakura.bin"), settings.Eco);
-                bmi.width = landscape.Width;
-                bmi.height = -landscape.Height;
+                if (layout)
+                {
+                    outputs.Arrange(settings);
+                    hwnd = outputs.Handles[0];
+                }
+                bool reshape = landscape.Stretch != outputs.Stretch;
+                if (quality || reshape)
+                {
+                    landscape = new Landscape(Path.Combine(directory, "Sakura.bin"), settings.Eco, outputs.Stretch);
+                    if (reshape) world.Replant(landscape.Anchors);
+                    bmi.width = landscape.Width;
+                    bmi.height = -landscape.Height;
+                }
                 InitializeRenderer();
             }
-            Configure();
-            refresh = true;
+            if (layout || quality || lighting)
+            {
+                Configure();
+                refresh = true;
+            }
+            else
+            {
+                renderer.Options = settings;
+                dirty = true;
+            }
             lastX = -1;
+            if (layout)
+            {
+                Render(0);
+                outputs.Show();
+            }
         }
 
         static bool Render(double elapsed)
@@ -408,26 +342,30 @@ namespace Sakura.Windows
 
         static unsafe bool Blit()
         {
-            Native.Rect rect;
-            if (!Native.GetClientRect(hwnd, out rect) || rect.r < 1 || rect.b < 1)
-                return false;
-            IntPtr dc = Native.GetDC(hwnd);
-            if (dc == Z)
-                return false;
-            try
+            bool submitted = false;
+            fixed (int* bytes = ((CpuRenderer)renderer).Pixels)
             {
-                fixed (int* bytes = ((CpuRenderer)renderer).Pixels)
+                for (int i = 0; i < outputs.Handles.Length; i++)
                 {
-                    int lines = Native.StretchDIBits(dc, 0, 0, rect.r, rect.b, 0, 0, landscape.Width, landscape.Height, (IntPtr)bytes, ref bmi, 0, 0xcc0020);
-                    if (testing && lines < 1)
-                        throw new Exception("GDI blit failed.");
-                    return lines > 0;
+                    IntPtr handle = outputs.Handles[i];
+                    Native.Rect rect;
+                    if (!Native.GetClientRect(handle, out rect) || rect.r < 1 || rect.b < 1) continue;
+                    IntPtr dc = Native.GetDC(handle);
+                    if (dc == Z) continue;
+                    try
+                    {
+                        int[] edges = outputs.Edges;
+                        int left = edges == null ? 0 : edges[i] / landscape.Scale;
+                        int right = edges == null ? landscape.Width : edges[i+1] / landscape.Scale;
+                        int lines = Native.StretchDIBits(dc, 0, 0, rect.r, rect.b, left, 0,
+                            right - left, landscape.Height, (IntPtr)bytes, ref bmi, 0, 0xcc0020);
+                        if (testing && lines < 1) throw new Exception("GDI blit failed.");
+                        submitted |= lines > 0;
+                    }
+                    finally { Native.ReleaseDC(handle, dc); }
                 }
             }
-            finally
-            {
-                Native.ReleaseDC(hwnd, dc);
-            }
+            return submitted;
         }
 
         // A one-shot deadline can wake this thread without changing the system
@@ -450,7 +388,9 @@ namespace Sakura.Windows
         static void Run(EventWaitHandle exit, bool eco)
         {
             seed = impactTicks == 0 ? Guid.NewGuid().GetHashCode() : Arrival.Seed;
-            landscape = new Landscape(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Sakura.bin"), eco);
+            if (testLayouts) settings.Mode = DisplayMode.Duplicate;
+            PrepareWindows();
+            landscape = new Landscape(Path.Combine(directory, "Sakura.bin"), eco, outputs.Stretch);
             if (impactTicks != 0)
             {
                 arrival = new Arrival(landscape.Anchors);
@@ -470,10 +410,11 @@ namespace Sakura.Windows
                 bits = 32
             };
             Create();
+            if (testLayouts && outputs.Handles.Length < 2) throw new Exception("Duplicate outputs missing.");
             if (testing) PreviewTime(51);
             if (!preview || testing)
             {
-                tray = new Tray(directory, delegate { closed = true; });
+                tray = new Tray(directory, delegate { closed = true; }, delegate { displaysChanged = true; });
                 tray.Register(testing);
             }
             // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, SYNCHRONIZE | TIMER_MODIFY_STATE
@@ -501,9 +442,19 @@ namespace Sakura.Windows
                 double now = clock.Elapsed.TotalSeconds;
                 if (testing && now >= 2)
                     break;
-                if (!preview && changed.WaitOne(0))
+                if (testLayouts && now > .55 && settings.Mode == DisplayMode.Duplicate)
                 {
-                    Reload();
+                    Reload(new Preferences { Mode = DisplayMode.Span, Eco = eco });
+                    if (outputs.Edges == null || outputs.Handles.Length < 2) throw new Exception("Span missing.");
+                }
+                if (testLayouts && now > 1.25 && settings.Mode == DisplayMode.Span)
+                {
+                    Reload(new Preferences { Eco = eco });
+                    if (outputs.Edges != null || outputs.Handles.Length != 1) throw new Exception("Single output missing.");
+                }
+                if (!preview && (changed.WaitOne(0) || displaysChanged))
+                {
+                    Reload(Preferences.Load(directory));
                     eco = settings.Eco;
                     check = next = interval = 0;
                 }
@@ -511,7 +462,7 @@ namespace Sakura.Windows
                 {
                     if (!Native.IsWindow(hwnd) || (!preview && !Native.IsWindow(host)))
                         break;
-                    hidden = now >= coverAfter && Covered();
+                    hidden = now >= coverAfter && outputs.Covered(shell);
                     check = now + (hidden ? .22 : .65);
                 }
 
@@ -526,7 +477,7 @@ namespace Sakura.Windows
                         dirty = false;
                     }
 
-                    Native.MsgWaitForMultipleObjectsEx(0, Z, hidden ? 225u : 450u, 0x4ff, 4);
+                    Native.MsgWaitForMultipleObjectsEx(0, Z, hidden ? 225u : 120u, 0x4ff, 4);
                     continue;
                 }
 
@@ -572,6 +523,7 @@ namespace Sakura.Windows
                 WaitForFrame(next - clock.Elapsed.TotalSeconds);
             }
 
+            if (testLayouts && settings.Mode != DisplayMode.Single) throw new Exception("Layout check incomplete.");
             if (testing && frames < 10)
                 throw new Exception("Window test failed.");
         }
@@ -586,6 +538,7 @@ namespace Sakura.Windows
                     case "--eco": eco = true; break;
                     case "--cpu": forceCpu = true; break;
                     case "--check": testing = true; break;
+                    case "--check-layouts": testing = testLayouts = true; break;
                     case "--preview": preview = true; break;
                     case "--stop": stop = true; break;
                     case "--apply": applying = true; break;
@@ -636,11 +589,8 @@ namespace Sakura.Windows
                 if (tray != null) tray.Dispose();
                 if (timer != Z) Native.CloseHandle(timer);
                 if (gpu != null) gpu.Dispose();
-                if (hwnd != Z && Native.IsWindow(hwnd))
-                {
-                    Native.RemoveProp(hwnd, FrameProperty);
-                    Native.DestroyWindow(hwnd);
-                }
+                if (hwnd != Z && Native.IsWindow(hwnd)) Native.RemoveProp(hwnd, FrameProperty);
+                if (outputs != null) outputs.Dispose();
             }
         }
     }

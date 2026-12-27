@@ -126,9 +126,6 @@ namespace Sakura.Landscape
         {
             MountainsWide();
             Island();
-            const string credit = "@devgugga";
-            for (int i = 0; i < credit.Length; i++)
-                Mark(credit[i], TX + 188 + 8 * i, Ground - 19, 0x50a997, .32);
             t = 10.23;
             bounds = Scene;
             Camera();

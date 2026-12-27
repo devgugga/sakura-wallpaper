@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using Sakura.Domain;
 
 namespace Sakura.Application
@@ -12,18 +13,25 @@ namespace Sakura.Application
         public bool Touch = true, Petals = true, Fireflies = true, Stars = true;
         public int X, Y, Fps = 15;
         public string Language = Ui.Default;
+        public DisplayMode Mode;
         public const string StudioWindow = "Sakura.Studio.Settings.v1";
         public const string Changed = @"Local\Sakura.Preferences.v1";
         public const string Stop = @"Local\Sakura.MoonlitBloom.Exit.v1";
+
+        public Preferences Copy() { return (Preferences)MemberwiseClone(); }
 
         public static Preferences Load(string directory)
         {
             var p = new Preferences();
             string path = Path.Combine(directory, "Sakura.ini");
             if (!File.Exists(path)) return p;
-            foreach (string line in File.ReadAllLines(path))
+            // Read one complete generation and let Studio rename the next one
+            // over it while the desktop still has this handle open.
+            using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            using (var reader = new StreamReader(input))
+            while (!reader.EndOfStream)
             {
-                string[] kv = line.Split('=');
+                string[] kv = reader.ReadLine().Split('=');
                 if (kv.Length == 2 && kv[0]=="language")
                 {
                     p.Language = Ui.Normalize(kv[1]);
@@ -33,6 +41,7 @@ namespace Sakura.Application
                 if (kv.Length != 2 || !int.TryParse(kv[1], out v)) continue;
                 switch (kv[0])
                 {
+                    case "mode": if (v >= 0 && v <= (int)DisplayMode.Span) p.Mode = (DisplayMode)v; break;
                     case "eco": p.Eco = v == 1; break;
                     case "night": p.Night = v == 1; break;
                     case "touch": p.Touch = v == 1; break;
@@ -52,18 +61,66 @@ namespace Sakura.Application
         {
             string path = Path.Combine(directory, "Sakura.ini");
             string tmp = path + "." + Guid.NewGuid().ToString("N");
-            File.WriteAllLines(tmp, new[] {
-                "language=" + Ui.Normalize(Language),
-                "eco=" + (Eco ? 1 : 0), "night=" + (Night ? 1 : 0), "touch=" + (Touch ? 1 : 0),
-                "petals=" + (Petals ? 1 : 0), "stars=" + (Stars ? 1 : 0), "fireflies=" + (Fireflies ? 1 : 0),
-                "reduced=" + (Reduced ? 1 : 0), "x=" + X, "y=" + Y, "fps=" + Fps });
-            if (File.Exists(path)) File.Replace(tmp, path, null);
-            else File.Move(tmp, path);
+            try
+            {
+                File.WriteAllLines(tmp, new[] {
+                    "language=" + Ui.Normalize(Language), "mode=" + (int)Mode,
+                    "eco=" + (Eco ? 1 : 0), "night=" + (Night ? 1 : 0), "touch=" + (Touch ? 1 : 0),
+                    "petals=" + (Petals ? 1 : 0), "stars=" + (Stars ? 1 : 0), "fireflies=" + (Fireflies ? 1 : 0),
+                    "reduced=" + (Reduced ? 1 : 0), "x=" + X, "y=" + Y, "fps=" + Fps });
+                // Keep the old generation under a temporary name until the
+                // new one is in place. Replacing without a backup can fail
+                // with ERROR_UNABLE_TO_REMOVE_REPLACED on a busy desktop.
+                for (int attempt=0; ; attempt++)
+                {
+                    try
+                    {
+                        if (File.Exists(path)) File.Replace(tmp,path,tmp+".previous");
+                        else File.Move(tmp,path);
+                        break;
+                    }
+                    catch (IOException ex)
+                    {
+                        int code=ex.HResult & 0xffff;
+                        if (attempt>=4 || (code!=32 && code!=33 && code!=80 && code!=183 && code!=1175)) throw;
+                        Thread.Sleep(5 << attempt);
+                    }
+                }
+            }
+            finally
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+                if (File.Exists(tmp+".previous") && File.Exists(path)) File.Delete(tmp+".previous");
+            }
         }
 
         public DateTime SkyTime(DateTime utc)
         {
             return Night ? utc.AddHours(-3).Date.AddHours(25) : utc;
+        }
+    }
+
+    // The renderer owns the event for exactly one session. A frozen frame
+    // survives closing Studio, but a fresh desktop always starts in motion.
+    public static class Playback
+    {
+        public static string Name(int pid) { return @"Local\Sakura.Paused." + pid; }
+
+        public static bool Paused(int pid, bool toggle)
+        {
+            EventWaitHandle state;
+            if (pid==0 || !EventWaitHandle.TryOpenExisting(Name(pid),out state))
+            {
+                if (toggle) throw new InvalidOperationException(Ui.Delayed);
+                return false;
+            }
+            using (state)
+            {
+                bool paused=state.WaitOne(0);
+                if (!toggle) return paused;
+                if (paused) state.Reset(); else state.Set();
+                return !paused;
+            }
         }
     }
 

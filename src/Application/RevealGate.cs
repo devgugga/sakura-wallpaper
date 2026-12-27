@@ -40,6 +40,8 @@ namespace Sakura.Application
             return Math.Min(1, (seconds - fadeStart) / FadeSeconds);
         }
 
+        public bool WaitForFrame(int milliseconds) { return ready.WaitOne(milliseconds); }
+
         public void Dispose() { ready.Dispose(); }
     }
 }

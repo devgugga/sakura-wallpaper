@@ -9,7 +9,7 @@ namespace Sakura.Studio
 {
     static class Install
     {
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
         static readonly bool testing = Array.IndexOf(Environment.GetCommandLineArgs(),"--check") >= 0;
         static readonly string registration = testing ? @"Software\SakuraTest-"+Guid.NewGuid().ToString("N")
             : @"Software\Microsoft\Windows\CurrentVersion\Uninstall\devgugga.Sakura";
@@ -219,18 +219,19 @@ namespace Sakura.Studio
             if (Registered()) Registry.CurrentUser.DeleteSubKey(registration,false);
             if (Directory.GetFileSystemEntries(Home).Length==0) Directory.Delete(Home);
         }
-        public static bool OwnsWallpaper(string root)
+        public static bool OwnsWallpaper(string root) { return WallpaperId(root)!=0; }
+        public static int WallpaperId(string root)
         {
             foreach(var p in Process.GetProcessesByName("Sakura"))
                 using(p)
                     try
                     {
                         if (string.Equals(Path.Combine(root,"Sakura.exe"),p.MainModule.FileName,
-                            StringComparison.OrdinalIgnoreCase) && p.MainWindowHandle==IntPtr.Zero) return true;
+                            StringComparison.OrdinalIgnoreCase) && p.MainWindowHandle==IntPtr.Zero) return p.Id;
                     }
                     catch (InvalidOperationException) {}
                     catch (System.ComponentModel.Win32Exception) {}
-            return false;
+            return 0;
         }
         public static void Check()
         {
@@ -268,6 +269,13 @@ namespace Sakura.Studio
                 using (var child=Process.Start(new ProcessStartInfo(Path.Combine(Home,"Sakura.exe"),
                     "--check --cpu --arrival="+impact) { WorkingDirectory=Home, UseShellExecute=false }))
                 {
+                    // Wait for the first actual submission, then control only
+                    // this isolated renderer through the Studio pause channel.
+                    if (!gate.WaitForFrame(6000)) throw new IOException("First frame timed out.");
+                    if (!Playback.Paused(child.Id,true)) throw new IOException("Pause was missed.");
+                    Thread.Sleep(240);
+                    if (child.HasExited || !Playback.Paused(child.Id,false) || Playback.Paused(child.Id,true))
+                        throw new IOException("Wallpaper did not survive pause and resume.");
                     if (!child.WaitForExit(10000) || child.ExitCode!=0)
                         throw new IOException("Hidden wallpaper process failed.");
                     gate.Fade(9,8);

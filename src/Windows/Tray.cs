@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Runtime.InteropServices;
 using Sakura.Application;
 
@@ -50,23 +51,27 @@ namespace Sakura.Windows
         static extern uint RegisterWindowMessage(string message);
 
         readonly string studio;
-        readonly Action exit;
+        readonly Action exit, displaysChanged;
         readonly Native.WndProc procedure;
         readonly uint restart = RegisterWindowMessage("TaskbarCreated");
         IconData data;
         bool registered;
         long lastOpen;
-        public bool Frozen { get; private set; }
+        readonly int pid=Process.GetCurrentProcess().Id;
+        EventWaitHandle frozen;
+        public bool Frozen { get { return frozen.WaitOne(0); } }
 
-        public Tray(string directory, Action exit)
+        public Tray(string directory, Action exit, Action displaysChanged)
         {
             studio = Path.Combine(directory, "Sakura.Studio.exe");
             this.exit = exit;
+            this.displaysChanged = displaysChanged;
             procedure = Window;
         }
 
         public void Register(bool check)
         {
+            frozen=new EventWaitHandle(false,EventResetMode.ManualReset,Playback.Name(pid));
             var info = new Native.ClassInfo { name = "SakuraTrayHost", proc = procedure, inst = Native.GetModuleHandle(null) };
             if (Native.RegisterClass(ref info) == 0) throw new InvalidOperationException(Ui.TrayError);
             // A hidden top-level tool window receives TaskbarCreated broadcasts.
@@ -91,11 +96,17 @@ namespace Sakura.Windows
                 if (!Frozen) throw new InvalidOperationException("Tray freeze failed.");
                 Command(2);
                 if (Frozen) throw new InvalidOperationException("Tray resume failed.");
+                if (!Playback.Paused(pid,true) || !Frozen || !Native.IsWindow(data.Window))
+                    throw new InvalidOperationException("Studio pause failed.");
+                Command(2);
+                if (Playback.Paused(pid,false)) throw new InvalidOperationException("Studio state stale.");
             }
         }
 
         IntPtr Window(IntPtr h, uint message, IntPtr w, IntPtr l)
         {
+            // WM_DISPLAYCHANGE goes to top-level windows, not Explorer children.
+            if (message == 0x007e) displaysChanged();
             if (message == restart && restart != 0 && data.Icon != Z)
                 registered = Shell_NotifyIcon(Add, ref data);
             if (message != Callback || w != (IntPtr)1) return Native.DefWindowProc(h, message, w, l);
@@ -127,7 +138,7 @@ namespace Sakura.Windows
         void Command(int choice)
         {
             if (choice == 3) exit();
-            if (choice == 2) Frozen = !Frozen;
+            if (choice == 2) Playback.Paused(pid,true);
             if (choice != 1) return;
             // The setup process can own the settings panel after the reveal.
             // Bring that panel forward even if its executable lives in Temp.
@@ -155,6 +166,7 @@ namespace Sakura.Windows
 
         public void Dispose()
         {
+            if (frozen!=null) frozen.Dispose();
             if (registered) Shell_NotifyIcon(Delete, ref data);
             if (data.Icon != Z) DestroyIcon(data.Icon);
             if (data.Window != Z) Native.DestroyWindow(data.Window);

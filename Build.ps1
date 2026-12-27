@@ -29,8 +29,8 @@ try {
     & .\tools\Build-Studio.ps1 -OutDir $out
     if ($WindowTest -or $GpuTest) {
         $checks = @()
-        if ($WindowTest) { $checks += '--check --cpu', '--check --eco --cpu' }
-        if ($GpuTest) { $checks += '--check', '--check --eco' }
+        if ($WindowTest) { $checks += '--check --cpu', '--check --eco --cpu', '--check-layouts --cpu', '--check-layouts --eco --cpu' }
+        if ($GpuTest) { $checks += '--check', '--check --eco', '--check-layouts', '--check-layouts --eco' }
         foreach ($arguments in $checks) {
             $test = Start-Process -FilePath "$out\Sakura.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
             if (-not $test.WaitForExit(15000)) { throw "Window test timed out ($arguments)." }

@@ -64,6 +64,78 @@ namespace Sakura.Application
             "deaktiviert",
             "オフ",
             "已关闭"); } }
+        public static string Displays { get { return Pick(
+            "Displays",
+            "Monitores",
+            "Pantallas",
+            "Écrans",
+            "Monitore",
+            "ディスプレイ",
+            "显示器设置"); } }
+        public static string Single { get { return Pick(
+            "Single display",
+            "Um monitor",
+            "Una pantalla",
+            "Un seul écran",
+            "Ein Monitor",
+            "1 画面のみ",
+            "仅一个屏幕"); } }
+        public static string Duplicate { get { return Pick(
+            "Duplicate",
+            "Duplicar",
+            "Duplicar",
+            "Dupliquer",
+            "Duplizieren",
+            "複製",
+            "复制"); } }
+        public static string Span { get { return Pick(
+            "Span",
+            "Estender",
+            "Extender",
+            "Étendre",
+            "Erweitern",
+            "横に拡張",
+            "横向扩展"); } }
+        public static string SingleHelp { get { return Pick(
+            "Select a display to show Sakura there.",
+            "Escolha um monitor para exibir o Sakura.",
+            "Elige una pantalla para mostrar Sakura.",
+            "Choisissez l’écran où afficher Sakura.",
+            "Wähle den Monitor für Sakura aus.",
+            "Sakura を表示する画面を選びます。",
+            "选择一个屏幕来显示 Sakura。"); } }
+        public static string DuplicateHelp { get { return Pick(
+            "The same scene moves in sync on every display.",
+            "A mesma cena se move em sincronia em todos os monitores.",
+            "La misma escena se mueve en sincronía en todas las pantallas.",
+            "La même scène s’anime en même temps sur tous les écrans.",
+            "Die gleiche Szene bewegt sich auf allen Monitoren synchron.",
+            "すべての画面で同じシーンが同期して動きます。",
+            "在所有屏幕上同步播放同一场景。"); } }
+        public static string SpanHelp { get { return Pick(
+            "One continuous scene stretches across your displays.",
+            "Uma cena contínua se estende pelos monitores.",
+            "Una escena continua se extiende por las pantallas.",
+            "Un seul paysage s’étend sur tous vos écrans.",
+            "Eine durchgehende Szene erstreckt sich über alle Monitore.",
+            "一つの風景が画面をまたいで広がります。",
+            "让一幅连续的画面横跨所有屏幕。"); } }
+        public static string ConnectHelp { get { return Pick(
+            "Connect another display to duplicate or span the scene.",
+            "Conecte outro monitor para duplicar ou estender a cena.",
+            "Conecta otra pantalla para duplicar o extender la escena.",
+            "Connectez un autre écran pour dupliquer ou étendre la scène.",
+            "Verbinde einen weiteren Monitor zum Duplizieren oder Erweitern.",
+            "複製や拡張には別の画面を接続してください。",
+            "请连接另一台显示器以复制或扩展场景。"); } }
+        public static string HorizontalHelp { get { return Pick(
+            "To span the scene, set all displays to landscape and arrange them side by side in Windows.",
+            "Para estender, escolha a orientação paisagem e alinhe os monitores lado a lado no Windows.",
+            "Para extender, coloca las pantallas en horizontal y una junto a otra en Windows.",
+            "Pour étendre la scène, placez les écrans en mode paysage côte à côte dans Windows.",
+            "Zum Erweitern alle Monitore in Windows im Querformat nebeneinander anordnen.",
+            "拡張するには、Windows ですべての画面を横向きにして左右に並べてください。",
+            "要扩展场景，请在 Windows 中将所有显示器设为横屏并左右排列。"); } }
         public static string Monitor { get { return Pick(
             "Display",
             "Monitor",
@@ -360,6 +432,17 @@ namespace Sakura.Application
             "Zum Start",
             "最初に戻る",
             "返回首页"); } }
+        public static string ContinueAnimation { get { return Pick(
+            "Resume", "Retomar", "Reanudar", "Reprendre", "Fortsetzen", "再開", "继续"); } }
+        public static string AutoSave { get { return Pick(
+            "Changes apply instantly", "Alterações em tempo real", "Cambios en tiempo real",
+            "Modifications en direct", "Änderungen gelten sofort", "変更はすぐに反映されます", "更改即时生效"); } }
+        public static string SaveFailed { get { return Pick(
+            "Couldn’t save changes", "Falha ao salvar alterações", "No se guardaron los cambios",
+            "Échec de l’enregistrement", "Speichern fehlgeschlagen", "変更を保存できませんでした", "无法保存更改"); } }
+        public static string ErrorTitle { get { return Pick(
+            "Something went wrong", "Algo deu errado", "Algo salió mal",
+            "Une erreur est survenue", "Ein Fehler ist aufgetreten", "エラーが発生しました", "发生错误"); } }
         public static string Saved { get { return Pick(
             "Changes saved",
             "Alterações salvas",
