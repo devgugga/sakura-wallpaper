@@ -81,18 +81,25 @@ namespace Sakura.Rendering
         // projects its actual landing point onto the shared wave field.
         internal abstract void DrawRain(int x, int y, int length, int tilt, int ink);
 
+        readonly int[] tiltByLength = new int[16];
+
         void Rainfall(World world)
         {
             Weather weather = world.Weather;
             if (weather.Count == 0) return;
+            // Project the wind once per streak length, preserving rounding.
+            for (int len = 1; len < tiltByLength.Length; len++)
+                tiltByLength[len] = (int)Math.Round(len * world.Wind * .17);
+            double rainLight = .8 + weather.Rain * .2;
+            double flashLight = 1 + (flash == 0 ? 0 : weather.Flash * .75);
             for (int i = 0; i < weather.Count; i++)
             {
                 Drop d = weather.Drops[i];
                 int length = (int)((5 + d.Depth * 10) / scale);
-                int tilt = (int)Math.Round(length * world.Wind * .17);
+                int tilt = tiltByLength[length];
                 int x = (int)(d.X * density / scale) - tilt, y = (int)(d.Y / scale) - length;
                 if (x < length || x >= width - length || y < length || y >= heightPixels - length) continue;
-                double gain = (.12 + .43 * d.Depth) * (.8 + weather.Rain * .2) * (1 + (flash == 0 ? 0 : weather.Flash * .75));
+                double gain = (.12 + .43 * d.Depth) * rainLight * flashLight;
                 DrawRain(x, y, length, tilt, Rgb.Color(0xa8dfff, gain));
                 if (i % 7 == 0)
                     Glyph(d.X, d.Y, tilt > 1 ? '\\' : tilt < -1 ? '/' : '|', 0xb3e1ff, gain);

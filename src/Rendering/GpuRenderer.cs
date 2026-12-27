@@ -186,6 +186,7 @@ namespace Sakura.Rendering
 
         // Each instance occupies two float4 texels. A negative slot denotes a
         // procedural sprite with that radius. The second texel holds petal shape.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
         int Sprite(int x, int y, float color, int slot)
         {
             if (count==instances.Length/8) Flush();
@@ -254,6 +255,7 @@ namespace Sakura.Rendering
             int palette=scanlines.Length-8;
             scanlines[palette+4]=flash;
             scanlines[palette+5]=strike;
+            scanlines[palette+6]=(float)stretch;
             scanlines[palette]=seasons.Edge;
             scanlines[palette+1]=seasons.Pale;
             scanlines[palette+2]=seasons.Petal;
@@ -316,27 +318,17 @@ namespace Sakura.Rendering
             gpu.Target(scene.Target, heightPixels);
             if (Options.Stars && painter.Night > .01) Stars(state.Time);
             StormLight(state);
-            if (flash == 0)
-            {
-                Flush();
-                state.Tree.CopyMotion(offsets);
-                gpu.Stream(motion, offsets, offsets.Length);
-                gpu.Resource(0, canopy, true);
-                gpu.Resource(7, motion, true);
-                gpu.Resource(1, atlas);
-                gpu.Draw(canopyVS, spritePS, blossomCount, true);
-                gpu.Resource(7, null, true);
-                gpu.Resource(0, null, true);
-            }
-            else for (int n = 0; n < flowers.Length; n++)
-            {
-                double x, y;
-                if (seasons.Ink[n]==0) continue;
-                state.Tree.Position(n, out x, out y);
-                int ink = seasons.Ink[n];
-                ink = BlossomInk(ink, x, y);
-                Sprite((int)(x * density / scale + .5), (int)(y / scale + .5), ink, slots[flowers[n].Slot] - 1);
-            }
+            Flush();
+            state.Tree.CopyMotion(offsets);
+            gpu.Stream(motion, offsets, offsets.Length);
+            gpu.Resource(0, canopy, true);
+            gpu.Resource(7, motion, true);
+            gpu.Resource(5, rows, true);
+            gpu.Resource(1, atlas);
+            gpu.Draw(canopyVS, spritePS, blossomCount, true);
+            gpu.Resource(5, null, true);
+            gpu.Resource(7, null, true);
+            gpu.Resource(0, null, true);
             Branches(state);
             Flush();
             Lake();

@@ -62,6 +62,19 @@ Sprite place(uint vertex, uint id, bool blossom)
     {
         float3 spring = motion[int2((int)s.shape.y, 0)].xyz;
         float2 shift = float2(spring.x + spring.y * s.shape.z, spring.z * s.shape.w);
+        // Match BlossomInk in world space before pixel rounding. Lightning
+        // reuses the resident canopy and the same spring motion as clear skies.
+        float4 storm = rows[int2((1440 - SHORE) * 2 + 1, 0)];
+        if (storm.x > 0)
+        {
+            float2 anchorPosition = s.data.xy + shift;
+            int dx = (int)((anchorPosition.x - 1788) * storm.z);
+            int side = (int)((uint)abs(dx) / 7u);
+            int exposure = 206 - ((int)anchorPosition.y >> 3) - (dx < 0 ? -side : side);
+            int gain = min(230, ((int)storm.x * max(12, exposure)) >> 8);
+            uint3 litColor = min(255u, (uint3)rgb((uint)s.data.z) + ((uint3(157,202,255) * (uint)gain) >> 8));
+            s.data.z = (litColor.r << 16) | (litColor.g << 8) | litColor.b;
+        }
         // Round the small displacement separately to preserve subpixel motion.
         float2 anchor = floor(s.data.xy * .5) * 2;
         float2 pixels = float2(DENSITY, 1) / SCALE;
@@ -178,9 +191,9 @@ float4 water(int2 p, bool upper)
 float4 ShorePS(float4 position : SV_Position) : SV_Target
 {
     int2 p = int2(position.xy) + int2(0, SHORE / SCALE);
-    int aligned = p.x & ~(8 * DENSITY / SCALE - 1);
+    // A wave cell can straddle the terrain. Resolve coverage at pixel precision.
     float4 reflected = water(p, true);
-    return any(sky[int2(aligned, p.y)].rgb) ? float4(scene[p].rgb, 1) : reflected;
+    return any(sky[p].rgb) ? float4(scene[p].rgb, 1) : reflected;
 }
 
 float4 LakePS(float4 position : SV_Position) : SV_Target

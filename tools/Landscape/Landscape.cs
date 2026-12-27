@@ -86,8 +86,10 @@ namespace Sakura.Landscape
                 if (Noise(x * .014, 603) < .05)
                     continue;
                 double power = Hash(32 * i) * .86;
+                // Only the reflection pass should put distant lights on the lake.
+                // A faint halo below the horizon would register as solid terrain.
                 for (int k = -4; k <= 4; k++)
-                    for (int j = -3; j <= 3; j++)
+                    for (int j = -3; j <= 3 && y + j < Horizon; j++)
                         DotAt(x + k, y + j, 0xffc782, power * Bell(k / 2.1) * Bell(j / 1.6));
             }
         }

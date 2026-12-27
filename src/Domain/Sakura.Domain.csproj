@@ -4,6 +4,7 @@
     <AssemblyName>Sakura.Domain</AssemblyName>
     <RootNamespace>Sakura.Domain</RootNamespace>
     <OutputType>Library</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <Import Project="..\..\Build.props" />
   <ItemGroup>

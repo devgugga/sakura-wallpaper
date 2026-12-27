@@ -137,10 +137,15 @@ namespace Sakura.Rendering
             var desc = new SwapDesc { Width = displays[0].Source.Right, Height = h, Format = Bgra, Divisor = 1,
                 Samples = 1, Usage = 0x20, Count = 1, Window = windows[0], Windowed = 1 };
             int level;
-            // All device and context calls run on the wallpaper thread.
-            const int singleThreaded = 1, bgraSupport = 0x20;
-            Check(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, bgraSupport | singleThreaded, IntPtr.Zero, 0, 7,
-                ref desc, out displays[0].Chain, out device, out level, out context));
+            // The wallpaper submits one small command stream on the window
+            // thread. Ask the driver to avoid spinning up extra worker threads.
+            const int singleThreaded = 1, preventInternalThreading = 8, bgraSupport = 0x20;
+            const int flags = bgraSupport | singleThreaded;
+            int result = D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, flags | preventInternalThreading,
+                IntPtr.Zero, 0, 7, ref desc, out displays[0].Chain, out device, out level, out context);
+            if (result < 0)
+                Check(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, flags, IntPtr.Zero, 0, 7,
+                    ref desc, out displays[0].Chain, out device, out level, out context));
             Own(device);
             Own(displays[0].Chain);
             Own(context);

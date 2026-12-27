@@ -19,8 +19,11 @@ namespace Sakura.Rendering
             return (int)((((uint)(color & 0xff00ff) * (uint)power) >> 8) & 0xff00ff) | ((color & 0xff00) * power >> 8 & 0xff00);
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int Color(int color, double lum)
         {
+            if (lum <= 1)
+                return (int)((color >> 16) * lum) << 16 | (int)((color >> 8 & 255) * lum) << 8 | (int)((color & 255) * lum);
             return Math.Min(255, (int)((color >> 16) * lum)) << 16 | Math.Min(255, (int)((color >> 8 & 255) * lum)) << 8 | Math.Min(255, (int)((color & 255) * lum));
         }
     }

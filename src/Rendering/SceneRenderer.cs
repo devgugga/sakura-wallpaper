@@ -40,7 +40,7 @@ namespace Sakura.Rendering
         }
 
         readonly Landscape.Dot[][] letters;
-        readonly double stretch;
+        internal readonly double stretch;
         readonly short[] ridges;
         internal readonly Landscape.Stamp[] flowers;
         internal readonly int[] slope = new int[1440 - Shore], blend = new int[320];
@@ -102,9 +102,27 @@ namespace Sakura.Rendering
             int ink = Rgb.Color(color, lum);
             int peak = Math.Max(ink >> 16, Math.Max((ink >> 8) & 255, ink & 255));
             if (peak < 2) return;
+            int extent = radius < 32 ? sparkExtent[radius * 256 + peak] : Extent(radius, peak);
+            DrawSpark(x, y, ink, radius, extent);
+        }
+
+        // The glow falloff only depends on radius and the strongest channel.
+        // Cache the exact last contributing pixel for common sprite sizes.
+        static readonly byte[] sparkExtent = BuildExtents();
+
+        static byte[] BuildExtents()
+        {
+            var extents = new byte[32 * 256];
+            for (int r = 1; r < 32; r++)
+                for (int peak = 2; peak <= 255; peak++)
+                    extents[r * 256 + peak] = (byte)Extent(r, peak);
+            return extents;
+        }
+
+        static int Extent(int radius, int peak)
+        {
             int minimum = (255 + peak) / peak;
-            int extent = (int)Math.Sqrt(radius * (255 - minimum) / (12 * minimum));
-            DrawSpark(x, y, ink, radius, Math.Min(radius, extent));
+            return Math.Min(radius, (int)Math.Sqrt(radius * (255 - minimum) / (12 * minimum)));
         }
 
         internal void Stars(double t)

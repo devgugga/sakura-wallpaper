@@ -120,8 +120,6 @@ namespace Sakura.Rendering
                 int k = (1 + j / 3) * stride + 1;
                 for (int x = 0, dest = row; x < World.Width; x += 8, k++, dest += span)
                 {
-                    if (j < Ground - Shore && sky[dest] != 0)
-                        continue;
                     double grad = height[k + 1] - height[k - 1], dy = height[k + stride] - height[k - stride];
                     int sourceX = Math.Max(0, Math.Min(2560 - 8, x + dx + (int)(28 * grad)));
                     int mix = j >= Ground - Shore ? blend[x / 8] : 0;
@@ -141,6 +139,15 @@ namespace Sakura.Rendering
                         tint = Rgb.Add(tint, highlights[glint]);
                     }
                     int power = Math.Max(12, Math.Min(157, level + (int)(dy * 42)));
+                    // Wave slopes are shared, but a single cell can contain both
+                    // water and fine terrain strokes at the horizon or the roots.
+                    if (j < Ground - Shore)
+                    {
+                        for (int p = 0; p < span; p++)
+                            if (sky[dest + p] == 0)
+                                pixels[dest + p] = Rgb.Add(tint, Rgb.Mul(pixels[src + p], power));
+                        continue;
+                    }
                     for (int p = 0; p < span; p += 4)
                     {
                         pixels[dest + p] = Rgb.Add(tint, Rgb.Mul(pixels[src + p], power));

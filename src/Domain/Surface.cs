@@ -36,17 +36,26 @@ namespace Sakura.Domain
         }
 
         // Integrate the damped wave equation in place, reusing both time slices.
-        internal void Step()
+        // The one-cell border supplies all four neighbors, including at the
+        // first and last interior columns. Both buffers stay pinned for one tick.
+        internal unsafe void Step()
         {
-            float[] a = heights, b = previous;
-            for (int k = Stride + 1; k < Stride * (Rows - 1); k += Stride)
+            fixed (float* a = heights, b = previous)
             {
-                for (int p = k; p < k + Stride - 2; p++)
-                    b[p] = .998f * (1.952f * a[p] - .952f * b[p] + .395f * (a[p - 1] + a[p + 1] + a[p - Stride] + a[p + Stride] - 4 * a[p]));
+                for (int k = Stride + 1; k < Stride * (Rows - 1); k += Stride)
+                {
+                    float* end = a + k + Stride - 2;
+                    float* dest = b + k;
+                    for (float* p = a + k; p < end; p++, dest++)
+                    {
+                        float sum = p[-1] + p[1] + p[-Stride] + p[Stride];
+                        *dest = .998f * (1.952f * p[0] - .952f * dest[0] + .395f * (sum - 4 * p[0]));
+                    }
+                }
             }
-
-            previous = a;
-            heights = b;
+            float[] swap = previous;
+            previous = heights;
+            heights = swap;
         }
     }
 }

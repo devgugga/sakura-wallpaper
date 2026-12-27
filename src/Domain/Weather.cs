@@ -102,35 +102,36 @@ namespace Sakura.Domain
             Flash = flashAge > 1.2 ? 0 : Math.Min(1, flashAge * 7) * Math.Exp(-3.7 * flashAge);
 
             for (int i = 0; i < Splashes.Length; i++) Splashes[i].Age += Dt;
-            for (int i = 0; i < Count; i++)
-            {
-                Drop d = Drops[i];
-                d.X += Dt * d.Speed * world.Wind * .17;
-                if (d.X < 0) d.X += World.Width;
-                if (d.X >= World.Width) d.X -= World.Width;
-                d.Y += Dt * d.Speed;
-                if (d.Y >= d.Landing)
-                {
-                    d.Y = d.Landing;
-                    // Every drop changes the same surface that carries leaves.
-                    world.Lake.Disturb((int)d.X, (int)d.Y, (float)(.28 + d.Depth * .61), false);
-                    Impacts++;
-                    if (random.Next(3) == 0)
-                    {
-                        d.Age = 0;
-                        Splashes[splash] = d;
-                        splash = (splash + 1) % Splashes.Length;
-                    }
-                    Reset(ref d, false);
-                }
-                Drops[i] = d;
-            }
+            for (int i = 0; i < Count; i++) Fall(ref Drops[i], world);
             // Water keeps dripping off the island after the front has passed.
             runoff += Dt * Wetness * 4;
             if (runoff >= 1)
             {
                 runoff--;
                 world.Lake.Disturb(1788 + random.Next(-162, 163), World.Ground + 9, 1.4f, true);
+            }
+        }
+
+        // Update the live drop in place. Only a splash needs a copy.
+        void Fall(ref Drop d, World world)
+        {
+            d.X += Dt * d.Speed * world.Wind * .17;
+            if (d.X < 0) d.X += World.Width;
+            if (d.X >= World.Width) d.X -= World.Width;
+            d.Y += Dt * d.Speed;
+            if (d.Y >= d.Landing)
+            {
+                d.Y = d.Landing;
+                // Every drop changes the same surface that carries leaves.
+                world.Lake.Disturb((int)d.X, (int)d.Y, (float)(.28 + d.Depth * .61), false);
+                Impacts++;
+                if (random.Next(3) == 0)
+                {
+                    d.Age = 0;
+                    Splashes[splash] = d;
+                    splash = (splash + 1) % Splashes.Length;
+                }
+                Reset(ref d, false);
             }
         }
 

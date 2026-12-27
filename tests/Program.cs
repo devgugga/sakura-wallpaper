@@ -70,6 +70,34 @@ namespace Sakura.Tests
                 Require(water.Heights[i] == 0 && water.Heights[i + Surface.Stride - 1] == 0, "Wave crossed a guard cell.");
         }
 
+        // Compare every cell, including the fixed boundary, against the
+        // original indexed stencil as the two buffers exchange roles.
+        static void WaveParity()
+        {
+            var world = new World(new[] { new Blossom(1700, 500) }, Seed);
+            const int stride = Surface.Stride, rows = Surface.Rows;
+            var previous = new float[stride * rows];
+            for (int tick = 0; tick < 24; tick++)
+            {
+                int x = (tick & 1)==0 ? 0 : World.Width - 1;
+                int y = (tick & 2)==0 ? World.Shore : World.Height - 1;
+                world.Lake.Disturb(x, y, 1.3f, true);
+                world.Lake.Disturb(1000 + tick, 1175, 2.2f, false);
+                var h = world.Lake.Heights;
+                for (int row=1; row<rows-1; row++)
+                    for (int col=1; col<stride-1; col++)
+                    {
+                        int k = row*stride+col;
+                        previous[k] = .998f * (1.952f * h[k] - .952f * previous[k] +
+                            .395f * (h[k-1] + h[k+1] + h[k-stride] + h[k+stride] - 4 * h[k]));
+                    }
+                world.Step();
+                for (int k=0; k<previous.Length; k++)
+                    Require(world.Lake.Heights[k]==previous[k], "Wave stencil mismatch.");
+                Array.Copy(h,previous,h.Length);
+            }
+        }
+
         static void Integration(Landscape art)
         {
             var world = new World(art.Anchors, Seed);
@@ -100,6 +128,8 @@ namespace Sakura.Tests
             }
 
             raster.Draw(control);
+            CheckShoreline(art, raster.Pixels);
+            CheckOpenWater(raster);
             int[] baseline = (int[])raster.Pixels.Clone();
             raster.Draw(touched);
             int changed = 0;
@@ -512,6 +542,24 @@ namespace Sakura.Tests
             Console.WriteLine("{0}px GPU duplicate and span matched the source pixel for pixel.", art.Width);
         }
 
+        static void CheckOpenWater(SceneRenderer scene)
+        {
+            // The left third has lights on the far bank, but no island.
+            for (int y = World.Shore + 1; y <= World.Shore + 3; y++)
+                for (int x = 0; x < World.Width / 3; x++)
+                    Require(scene.IsWater(x, y), "Distant lights leaked into the water mask.");
+        }
+
+        static void CheckShoreline(Landscape art, int[] pixels)
+        {
+            // Both renderers used to agree on the same broken cell-wide mask.
+            // Scan the entire strip, including odd columns in wide scenes.
+            int end = World.Ground / art.Scale * art.Width;
+            for (int i = World.Shore / art.Scale * art.Width; i < end; i++)
+                if ((pixels[i] & 0xffffff) == 0)
+                    throw new Exception("Unpainted shoreline at " + i % art.Width + ", " + i / art.Width);
+        }
+
         static void CompareGpu(Landscape art)
         {
             var world = new World(art.Anchors, Seed);
@@ -524,6 +572,8 @@ namespace Sakura.Tests
                         Require(cpu.IsWater(x, y) == gpu.IsWater(x, y), "GPU island mask mismatch.");
 
                 var date = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Utc);
+                CheckOpenWater(cpu);
+                CheckOpenWater(gpu);
                 // Low light and the two transitions exercise disk and glyph edges across bands.
                 foreach (double hour in new[] { 1, 7.9, 8.3, 9, 15, 21, 21.85, 22.2 })
                 {
@@ -557,6 +607,8 @@ namespace Sakura.Tests
                     cpu.Draw(world);
                     gpu.Draw(world);
                     int[] actual = gpu.ReadBack();
+                    CheckShoreline(art, cpu.Pixels);
+                    CheckShoreline(art, actual);
                     long total = 0;
                     int peak = 0, changed = 0;
                     for (int i = 0; i < actual.Length; i++)
@@ -684,6 +736,7 @@ namespace Sakura.Tests
                 Locality();
                 WeatherInput();
                 SurfaceEdges();
+                WaveParity();
                 foreach (bool eco in new bool[]
                 {
                     false,
