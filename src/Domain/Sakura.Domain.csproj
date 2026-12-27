@@ -1,0 +1,13 @@
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <ProjectGuid>{0AC407E0-DF26-467C-9F1A-E36E39A97C40}</ProjectGuid>
+    <AssemblyName>Sakura.Domain</AssemblyName>
+    <RootNamespace>Sakura.Domain</RootNamespace>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <Import Project="..\..\Build.props" />
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

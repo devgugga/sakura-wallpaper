@@ -1,0 +1,30 @@
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <ProjectGuid>{0AC407E0-DF26-467C-9F1A-E36E39A97C43}</ProjectGuid>
+    <AssemblyName>Sakura</AssemblyName>
+    <RootNamespace>Sakura.Windows</RootNamespace>
+    <OutputType>WinExe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>Sakura.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <Import Project="..\..\Build.props" />
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <ProjectReference Include="..\Domain\Sakura.Domain.csproj">
+      <Private>false</Private>
+      <Project>{0AC407E0-DF26-467C-9F1A-E36E39A97C40}</Project>
+      <Name>Sakura.Domain</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\Application\Sakura.Application.csproj">
+      <Private>false</Private>
+      <Project>{0AC407E0-DF26-467C-9F1A-E36E39A97C41}</Project>
+      <Name>Sakura.Application</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\Rendering\Sakura.Rendering.csproj">
+      <Private>false</Private>
+      <Project>{0AC407E0-DF26-467C-9F1A-E36E39A97C42}</Project>
+      <Name>Sakura.Rendering</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

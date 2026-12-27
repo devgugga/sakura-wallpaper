@@ -1,0 +1,46 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sakura.Domain", "src\Domain\Sakura.Domain.csproj", "{0AC407E0-DF26-467C-9F1A-E36E39A97C40}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sakura.Application", "src\Application\Sakura.Application.csproj", "{0AC407E0-DF26-467C-9F1A-E36E39A97C41}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sakura.Rendering", "src\Rendering\Sakura.Rendering.csproj", "{0AC407E0-DF26-467C-9F1A-E36E39A97C42}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sakura.Windows", "src\Windows\Sakura.Windows.csproj", "{0AC407E0-DF26-467C-9F1A-E36E39A97C43}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sakura.Landscape", "tools\Landscape\Sakura.Landscape.csproj", "{0AC407E0-DF26-467C-9F1A-E36E39A97C44}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sakura.Tests", "tests\Sakura.Tests.csproj", "{0AC407E0-DF26-467C-9F1A-E36E39A97C45}"
+EndProject
+Global
+    GlobalSection(SolutionConfigurationPlatforms) = preSolution
+        Debug|x64 = Debug|x64
+        Release|x64 = Release|x64
+    EndGlobalSection
+    GlobalSection(ProjectConfigurationPlatforms) = postSolution
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C40}.Debug|x64.ActiveCfg = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C40}.Debug|x64.Build.0 = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C40}.Release|x64.ActiveCfg = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C40}.Release|x64.Build.0 = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C41}.Debug|x64.ActiveCfg = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C41}.Debug|x64.Build.0 = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C41}.Release|x64.ActiveCfg = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C41}.Release|x64.Build.0 = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C42}.Debug|x64.ActiveCfg = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C42}.Debug|x64.Build.0 = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C42}.Release|x64.ActiveCfg = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C42}.Release|x64.Build.0 = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C43}.Debug|x64.ActiveCfg = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C43}.Debug|x64.Build.0 = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C43}.Release|x64.ActiveCfg = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C43}.Release|x64.Build.0 = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C44}.Debug|x64.ActiveCfg = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C44}.Debug|x64.Build.0 = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C44}.Release|x64.ActiveCfg = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C44}.Release|x64.Build.0 = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C45}.Debug|x64.ActiveCfg = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C45}.Debug|x64.Build.0 = Debug|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C45}.Release|x64.ActiveCfg = Release|x64
+        {0AC407E0-DF26-467C-9F1A-E36E39A97C45}.Release|x64.Build.0 = Release|x64
+    EndGlobalSection
+EndGlobal

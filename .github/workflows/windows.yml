@@ -1,0 +1,22 @@
+name: Windows
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile, generate landscape and exercise both quality modes
+        shell: pwsh
+        run: .\Build.ps1 -Stress
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sakura-Windows-x64
+          path: artifacts/Sakura-Windows-x64.zip
+          if-no-files-found: error

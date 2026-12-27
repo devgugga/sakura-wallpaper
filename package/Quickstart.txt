@@ -1,0 +1,19 @@
+Sakura  /  Windows x64
+https://github.com/devgugga/sakura-wallpaper
+
+Extract all files together before running.
+Preview.cmd opens a window. Space pauses it and Escape closes it.
+Sakura.exe runs Detailed on the primary desktop.
+Eco.cmd runs Eco. Use Stop.cmd before switching modes.
+Stop.cmd closes the desktop wallpaper. Running Sakura.exe again does the same.
+
+Brush the pink blossoms or move across the lake.
+The wallpaper pauses when the foreground window covers the primary work area.
+If Explorer restarts or your monitor layout changes, reopen Sakura.
+
+Extraia todos os arquivos juntos.
+Preview.cmd abre uma janela. Espaco pausa e Esc fecha.
+Sakura.exe inicia o modo detalhado no monitor principal.
+Eco.cmd inicia o modo economico. Use Stop.cmd antes de trocar de modo.
+Stop.cmd encerra o wallpaper. Abrir Sakura.exe de novo faz o mesmo.
+Passe o mouse nas flores rosas e na agua.

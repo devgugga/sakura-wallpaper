@@ -1,0 +1,13 @@
+artifacts/
+obj/
+bin/
+.vs/
+.idea/
+*.user
+*.suo
+*.zip
+*.exe
+*.dll
+*.bin
+*.pdb
+*.mp4
