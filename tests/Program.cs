@@ -176,6 +176,48 @@ namespace Sakura.Tests
             }
         }
 
+        static void CompareGpu(Landscape art)
+        {
+            var world = new World(art.Anchors, Seed);
+            var cpu = new CpuRenderer(art, Seed);
+            using (var window = new System.Windows.Forms.Form())
+            using (var gpu = new GpuRenderer(art, Seed, window.Handle))
+            {
+                var date = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Utc);
+                foreach (int hour in new[] { 1, 9, 15, 21 })
+                {
+                    for (int i = 0; i < 370; i++) world.Step();
+                    world.TouchFlowers(1830, 410, 100, 40);
+                    world.Lake.Disturb(1510, 1210, 2, true);
+                    world.Step();
+                    cpu.SetTime(date.AddHours(hour), true);
+                    gpu.SetTime(date.AddHours(hour), true);
+                    cpu.Draw(world);
+                    gpu.Draw(world);
+                    int[] actual = gpu.ReadBack();
+                    long total = 0;
+                    int peak = 0, changed = 0;
+                    for (int i = 0; i < actual.Length; i++)
+                    {
+                        int delta = 0;
+                        for (int c = 0; c < 24; c += 8)
+                        {
+                            int error = Math.Abs(((actual[i] >> c) & 255) - ((cpu.Pixels[i] >> c) & 255));
+                            total += error;
+                            delta = Math.Max(delta, error);
+                        }
+                        peak = Math.Max(peak, delta);
+                        if (delta > 4) changed++;
+                    }
+                    double mean = total / (3.0 * actual.Length);
+                    Console.WriteLine("{0}px {1} UTC GPU mean error {2:F4}/255, peak {3}, >4 on {4} pixels",
+                        art.Width, hour, mean, peak, changed);
+                    Require(mean < .1 && changed < actual.Length / 10000, "GPU differs from CPU reference.");
+                    gpu.Present();
+                }
+            }
+        }
+
         static void Astronomy()
         {
             // USNO primary phases in UTC. Check intermediate quarters as well
@@ -225,6 +267,8 @@ namespace Sakura.Tests
                 {
                     var art = new Landscape(Path.Combine(DirectoryPath, "Sakura.bin"), eco);
                     Integration(art);
+                    if (Array.IndexOf(args, "--gpu") >= 0)
+                        CompareGpu(art);
                     if (Array.IndexOf(args, "--stress") >= 0)
                         Stress(art);
                     if (Array.IndexOf(args, "--benchmark") >= 0)

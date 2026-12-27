@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
     <ProjectReference Include="..\src\Domain\Sakura.Domain.csproj">
       <Private>false</Private>
       <Project>{0AC407E0-DF26-467C-9F1A-E36E39A97C40}</Project>

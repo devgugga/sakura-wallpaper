@@ -8,6 +8,7 @@
   <Import Project="..\..\Build.props" />
   <ItemGroup>
     <Compile Include="*.cs" />
+    <None Include="Scene.hlsl" />
     <ProjectReference Include="..\Domain\Sakura.Domain.csproj">
       <Private>false</Private>
       <Project>{0AC407E0-DF26-467C-9F1A-E36E39A97C40}</Project>
@@ -20,4 +21,17 @@
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup>
+    <EmbeddedResource Include="$(IntermediateOutputPath)Scene.resources">
+      <LogicalName>Scene.resources</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <Target Name="CompileShaders" BeforeTargets="PrepareResources" DependsOnTargets="ResolveReferences"
+          Inputs="Scene.hlsl;..\..\tools\CompileShaders.cs;$(OutputPath)Sakura.Domain.dll"
+          Outputs="$(IntermediateOutputPath)Scene.resources">
+    <Csc Sources="..\..\tools\CompileShaders.cs" References="$(OutputPath)Sakura.Domain.dll"
+         OutputAssembly="$(IntermediateOutputPath)CompileShaders.exe" TargetType="exe" />
+    <Exec Command="&quot;$(IntermediateOutputPath)CompileShaders.exe&quot; Scene.hlsl &quot;$(IntermediateOutputPath)Scene.tmp&quot;" />
+    <Move SourceFiles="$(IntermediateOutputPath)Scene.tmp" DestinationFiles="$(IntermediateOutputPath)Scene.resources" />
+  </Target>
 </Project>

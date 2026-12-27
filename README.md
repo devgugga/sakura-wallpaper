@@ -1,6 +1,6 @@
 # Sakura
 
-A living ASCII wallpaper for Windows, written in C#. Brush the blossoms to send petals across the lake. Watch their ripples meet, or draw your own with the mouse.
+A living ASCII wallpaper for Windows, written in C# and HLSL. Brush the blossoms to send petals across the lake. Watch their ripples meet, or draw your own with the mouse.
 
 [**Download for Windows x64**](https://github.com/devgugga/sakura-wallpaper/releases/latest) · [Build from source](#build-from-source) · [Architecture](docs/architecture.md) · [MIT](LICENSE)
 
@@ -18,6 +18,8 @@ Extract the entire ZIP into a writable folder. Keep the executable, libraries an
 | `Sakura.exe` | Start Detailed at 2560 × 1440 internal resolution. |
 | `Eco.cmd` | Start Eco at 1280 × 720 with the same simulation. |
 | `Stop.cmd` | End the desktop session and reveal the original background. |
+
+Detailed and Eco use Direct3D 11 hardware acceleration when available. The app switches to the CPU renderer if the device cannot start or is lost. Run `Sakura.exe --cpu` or `Sakura.exe --preview --cpu` to select it manually.
 
 Stop the current session before switching modes. Launching a second wallpaper instance closes the first. The preview runs independently.
 
@@ -50,9 +52,11 @@ From the repository root, run in PowerShell on Windows x64 with .NET Framework 4
 .\artifacts\Release\Sakura.exe --preview
 ```
 
-The script uses the MSBuild and C# compiler bundled with .NET Framework. It builds the solution, generates the landscape, tests both resolutions and packages `artifacts\Sakura-Windows-x64.zip`. No NuGet restore or separate checkout is required. Open `Sakura.sln` in Rider or Visual Studio to work on the code.
+The script uses the MSBuild and C# compiler bundled with .NET Framework. It compiles the shaders with the Windows shader compiler, embeds them in the rendering library, generates the landscape, tests both resolutions and packages `artifacts\Sakura-Windows-x64.zip`. No NuGet restore or separate checkout is required. Open `Sakura.sln` in Rider or Visual Studio to work on the code.
 
-For a longer run, use `.\Build.ps1 -Stress -Benchmark -WindowTest`. The window test opens a hidden window without attaching to the desktop. Benchmark times exclude Windows composition.
+For a longer run, use `.\Build.ps1 -Stress -Benchmark -WindowTest`. The window test opens a hidden window without attaching to the desktop. Benchmark times cover the CPU renderer and exclude Windows composition. On a PC with Direct3D feature level 11.0 or newer, add `-GpuTest` to verify hardware rendering against the CPU reference.
+
+To measure a running wallpaper, leave the desktop visible and run `.\tools\Measure-Wallpaper.ps1`. It reports the backend, frame count, process CPU usage as a percentage of the whole machine, and resident memory after one minute. A covered desktop can pause rendering.
 
 ## Roadmap
 

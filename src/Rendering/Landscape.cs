@@ -25,7 +25,7 @@ namespace Sakura.Rendering
 
         internal struct Stamp
         {
-            public int Ink;
+            public int Ink, Slot;
             public Pixel[] Dots;
         }
 
@@ -65,6 +65,7 @@ namespace Sakura.Rendering
                     var stamp = new Stamp
                     {
                         Ink = Rgb.Color(ink, gain * (flower ? 1.23f * size : 1.29f)),
+                        Slot = slot,
                         Dots = atlas[slot]
                     };
                     if (flower)

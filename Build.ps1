@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Stress, [switch]$Benchmark, [switch]$WindowTest)
+param([switch]$Stress, [switch]$Benchmark, [switch]$WindowTest, [switch]$GpuTest)
 
 $ErrorActionPreference = 'Stop'
 $originalTemp, $originalTmp = $env:TEMP, $env:TMP
@@ -20,12 +20,16 @@ try {
 
     $options = @()
     if ($Stress) { $options += '--stress' }
+    if ($GpuTest) { $options += '--gpu' }
     if ($Benchmark) { $options += '--benchmark' }
     & "$out\Sakura.Tests.exe" @options
     if ($LASTEXITCODE) { throw 'Simulation tests failed.' }
 
-    if ($WindowTest) {
-        foreach ($arguments in '--check', '--check --eco') {
+    if ($WindowTest -or $GpuTest) {
+        $checks = @()
+        if ($WindowTest) { $checks += '--check --cpu', '--check --eco --cpu' }
+        if ($GpuTest) { $checks += '--check', '--check --eco' }
+        foreach ($arguments in $checks) {
             $test = Start-Process -FilePath "$out\Sakura.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
             if (-not $test.WaitForExit(15000)) { throw "Window test timed out ($arguments)." }
             if ($test.ExitCode) { throw "Window test failed ($arguments)." }

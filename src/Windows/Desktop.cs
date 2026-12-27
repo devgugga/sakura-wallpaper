@@ -18,7 +18,12 @@ namespace Sakura.Windows
         static Native.BitmapInfo bmi;
         static IntPtr hwnd, host, view, shell;
         static Wallpaper wallpaper;
-        static CpuRenderer renderer;
+        static SceneRenderer renderer;
+        static GpuRenderer gpu;
+        static World world;
+        static int seed, presented;
+        static bool forceCpu;
+        const string FrameProperty = "Sakura.PresentedFrames";
         static Landscape landscape;
         static bool closed, preview, dirty, raised, paused, testing;
         static Native.Rect work;
@@ -157,10 +162,12 @@ namespace Sakura.Windows
 
             if (raised && !Native.SetLayeredWindowAttributes(hwnd, 0, 255, 2))
                 throw new Exception("Camada indisponível.");
+            InitializeRenderer();
+            wallpaper.Frame(0);
             if (testing)
                 return;
             if (!preview)
-                Blit();
+                Present();
             if (preview)
                 Native.ShowWindow(hwnd, 5);
             else if (!Native.SetWindowPos(hwnd, raised ? view : Z, origin.x, origin.y, w, h, 0x50))
@@ -266,6 +273,60 @@ namespace Sakura.Windows
             lastY = y;
         }
 
+        static void UseCpu()
+        {
+            if (gpu != null)
+            {
+                gpu.Dispose();
+                gpu = null;
+            }
+            renderer = new CpuRenderer(landscape, seed);
+            if (overrideUtc.HasValue) renderer.SetTime(overrideUtc.Value, true);
+            wallpaper = new Wallpaper(world, renderer);
+        }
+
+        static void InitializeRenderer()
+        {
+            if (!forceCpu)
+            {
+                try
+                {
+                    gpu = new GpuRenderer(landscape, seed, hwnd);
+                    renderer = gpu;
+                    wallpaper = new Wallpaper(world, renderer);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    if (testing || !(ex is ExternalException || ex is NotSupportedException ||
+                        ex is DllNotFoundException || ex is EntryPointNotFoundException ||
+                        ex is ArgumentException))
+                        throw;
+                    Trace.WriteLine(ex);
+                }
+            }
+            UseCpu();
+        }
+
+        static void Present()
+        {
+            if (gpu != null)
+            {
+                try { gpu.Present(); }
+                catch (ExternalException)
+                {
+                    if (testing) throw;
+                    // Device removal or driver reset. Preserve the running world.
+                    UseCpu();
+                    wallpaper.Frame(0);
+                }
+            }
+            if (gpu == null) Blit();
+            // A read-only diagnostic for sampling cadence without logging each frame.
+            presented++;
+            Native.SetProp(hwnd, FrameProperty, (IntPtr)(gpu == null ? -presented : presented));
+        }
+
         static unsafe void Blit()
         {
             Native.Rect rect;
@@ -276,7 +337,7 @@ namespace Sakura.Windows
                 return;
             try
             {
-                fixed (int* bytes = renderer.Pixels)
+                fixed (int* bytes = ((CpuRenderer)renderer).Pixels)
                 {
                     int lines = Native.StretchDIBits(dc, 0, 0, rect.r, rect.b, 0, 0, landscape.Width, landscape.Height, (IntPtr)bytes, ref bmi, 0, 0xcc0020);
                     if (testing && lines < 1)
@@ -291,13 +352,11 @@ namespace Sakura.Windows
 
         static void Run(EventWaitHandle exit, bool eco)
         {
-            int seed = Guid.NewGuid().GetHashCode();
+            seed = Guid.NewGuid().GetHashCode();
             landscape = new Landscape(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Sakura.bin"), eco);
-            renderer = new CpuRenderer(landscape, seed);
-            var world = new World(landscape.Anchors, seed);
+            world = new World(landscape.Anchors, seed);
             for (int i = 0; i < 180; i++)
                 world.Step();
-            wallpaper = new Wallpaper(world, renderer);
             bmi = new Native.BitmapInfo
             {
                 size = 40,
@@ -306,7 +365,6 @@ namespace Sakura.Windows
                 planes = 1,
                 bits = 32
             };
-            wallpaper.Frame(0);
             Create();
             if (testing) PreviewTime(51);
             Stopwatch clock = Stopwatch.StartNew();
@@ -339,7 +397,6 @@ namespace Sakura.Windows
                 if (refresh)
                 {
                     renderer.SetTime(overrideUtc ?? DateTime.UtcNow, true);
-                    wallpaper.Frame(0);
                     dirty = true;
                     refresh = false;
                 }
@@ -351,7 +408,8 @@ namespace Sakura.Windows
                     lastX = -1;
                     if (!hidden && dirty)
                     {
-                        Blit();
+                        wallpaper.Frame(0);
+                        Present();
                         dirty = false;
                     }
 
@@ -378,7 +436,7 @@ namespace Sakura.Windows
                     wallpaper.Frame(now - last);
                     last = now;
                     frames++;
-                    Blit();
+                    Present();
                     dirty = false;
                     int rate = preview || now < interactiveUntil ? Wallpaper.FramesPerSecond : IdleFramesPerSecond;
                     next = Math.Max(next + 1.0 / rate, now + .015);
@@ -394,19 +452,28 @@ namespace Sakura.Windows
 
         static int Main(string[] args)
         {
-            string mode = args.Length == 0 ? "" : args[0];
-            bool eco = mode == "--eco" || (args.Length == 2 && args[1] == "--eco");
-            testing = mode == "--check";
-            preview = mode == "--preview" || testing;
+            bool eco = false, stop = false;
+            foreach (string arg in args)
+            {
+                switch (arg)
+                {
+                    case "--eco": eco = true; break;
+                    case "--cpu": forceCpu = true; break;
+                    case "--check": testing = true; break;
+                    case "--preview": preview = true; break;
+                    case "--stop": stop = true; break;
+                    default: return 2;
+                }
+            }
+            if ((stop && args.Length != 1) || (preview && testing)) return 2;
+            preview |= testing;
             try
             {
                 Native.SetProcessDpiAwarenessContext((IntPtr)(-4));
-                if (args.Length > 2 || (args.Length == 2 && !(preview && eco)) || (!preview && mode != "--eco" && mode != "" && mode != "--stop"))
-                    return 2;
                 bool owner;
                 using (EventWaitHandle exit = new EventWaitHandle(false, EventResetMode.ManualReset, preview ? null : StopName, out owner))
                 {
-                    if (!owner || mode == "--stop")
+                    if (!owner || stop)
                     {
                         exit.Set();
                         return 0;
@@ -429,8 +496,12 @@ namespace Sakura.Windows
             }
             finally
             {
+                if (gpu != null) gpu.Dispose();
                 if (hwnd != Z && Native.IsWindow(hwnd))
+                {
+                    Native.RemoveProp(hwnd, FrameProperty);
                     Native.DestroyWindow(hwnd);
+                }
             }
         }
     }

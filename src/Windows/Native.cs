@@ -51,6 +51,10 @@ namespace Sakura.Windows
         [DllImport(U, CharSet = CharSet.Unicode)]
         internal static extern IntPtr FindWindow(string cls, string text);
         [DllImport(U, CharSet = CharSet.Unicode)]
+        internal static extern bool SetProp(IntPtr hwnd, string key, IntPtr value);
+        [DllImport(U, CharSet = CharSet.Unicode)]
+        internal static extern IntPtr RemoveProp(IntPtr hwnd, string key);
+        [DllImport(U, CharSet = CharSet.Unicode)]
         internal static extern IntPtr FindWindowEx(IntPtr parent, IntPtr prev, string cls, string text);
         [DllImport(U)]
         internal static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, int flags, uint timeout, out IntPtr value);

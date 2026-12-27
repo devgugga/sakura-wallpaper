@@ -7,6 +7,7 @@ T plays a 30-second day tour. Keys 1-4 show dawn, noon, dusk and night.
 Left/right move 10 minutes. Up/down move one day. Home returns to live time.
 Solar times use Sao Paulo, Brazil. The moon shows the current phase in a fixed position.
 Sakura.exe runs Detailed on the primary desktop.
+Direct3D 11 is automatic. Use Sakura.exe --cpu to force software rendering.
 Eco.cmd runs Eco. Use Stop.cmd before switching modes.
 Stop.cmd closes the desktop wallpaper. Running Sakura.exe again does the same.
 
@@ -19,6 +20,7 @@ Preview.cmd abre uma janela. Espaco pausa e Esc fecha.
 T mostra o ciclo em 30 s. 1-4 selecionam amanhecer, meio-dia, entardecer e noite.
 Esquerda/direita mudam 10 min. Cima/baixo mudam um dia. Home volta ao tempo real.
 Sakura.exe inicia o modo detalhado no monitor principal.
+Direct3D 11 e automatico. Use Sakura.exe --cpu para renderizar pela CPU.
 Eco.cmd inicia o modo economico. Use Stop.cmd antes de trocar de modo.
 Stop.cmd encerra o wallpaper. Abrir Sakura.exe de novo faz o mesmo.
 Passe o mouse nas flores rosas e na agua.

@@ -6,7 +6,7 @@ namespace Sakura.Domain
     {
         // One guard cell on every side. Reflections sample the slope, not the height.
         public const int Stride = World.Width / 8 + 2;
-        const int Rows = (World.Height - World.Shore + 2) / 3 + 2;
+        public const int Rows = (World.Height - World.Shore + 2) / 3 + 2;
         float[] heights = new float[Stride * Rows], previous = new float[Stride * Rows];
         public float[] Heights
         {
