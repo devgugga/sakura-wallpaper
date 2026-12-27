@@ -16,7 +16,7 @@ Landscape (build only) ──► Sakura.bin ──► Rendering
 | [Domain](../src/Domain) | A seeded world, canopy springs, petal flight and a damped wave surface. No files, wall clock or Windows calls. |
 | [Application](../src/Application/Wallpaper.cs) | Routes the pointer, advances a bounded fixed step and draws through `ISceneRenderer`. |
 | [Rendering](../src/Rendering) | Reads the landscape, caches glyph stamps, draws the scene and samples the lake reflection. |
-| [Windows](../src/Windows) | Creates the objects, manages the Explorer child window, converts screen coordinates, handles pause and presents pixels. |
+| [Windows](../src/Windows) | Creates the objects, manages Explorer child windows, converts screen coordinates, handles pause and presents pixels. |
 | [Landscape](../tools/Landscape) | Generates the sky, island, glyph coverage and tree coordinates using System.Drawing. Runs during the build. |
 
 ## Studio and setup
@@ -25,9 +25,9 @@ Landscape (build only) ──► Sakura.bin ──► Rendering
 
 [RevealGate](../src/Application/RevealGate.cs) gives each opening its own local event keyed by the impact timestamp. The desktop temporarily bypasses coverage detection so the full-screen opening cannot pause its first visible frame. A successful submission after window placement and a compositor flush release the gate. The camera finishes its pullback before the crossfade starts, even on a fast machine. A timeout and Escape keep the overlay dismissible if rendering fails.
 
-[Tray](../src/Windows/Tray.cs) runs on the desktop message loop. A hidden tool window receives native notification callbacks and Explorer's taskbar recreation message. The icon comes from the Studio executable. Freezing the animation leaves the current frame visible, while quitting removes the icon and the desktop window. The independent preview has no tray icon.
+[Tray](../src/Windows/Tray.cs) runs on the desktop message loop. A hidden tool window receives native notification callbacks and Explorer's taskbar recreation message. The icon comes from the Studio executable. Freezing the animation leaves the current frame visible, while quitting removes the icon and all desktop windows. Studio and the tray share a manual-reset event scoped to the wallpaper process ID. Pausing holds the current frame and leaves the renderer alive. Resuming resets the event. The independent preview has no tray icon.
 
-Preferences live next to the executable. A local session event asks the desktop to reload them. Only a raster scale change recreates the renderer. The installer embeds the portable ZIP, stages files in a private directory and runs Studio in setup mode. The Start menu shortcut targets the installed Studio. The optional sign-in shortcut starts only the desktop. The uninstall entry lives under the current user's Windows Uninstall key. Windows launches Studio with `--uninstall`, which runs the confirmation from a temporary copy to release the installed binaries. Removal checks the install marker and preserves unrelated files.
+Preferences live next to the executable. Studio replaces the INI with a completed file, then signals a local session event to reload it. Readers allow renames. If a save fails, the panel restores its last selection and displays an inline error. Studio uses the same panel and opacity for the language and display pickers. A layout or quality change recreates the renderer. The installer embeds the portable ZIP, stages files in a private directory and runs Studio in setup mode. The Start menu shortcut targets the installed Studio. The optional sign-in shortcut starts only the desktop. The uninstall entry lives under the current user's Windows Uninstall key. Windows launches Studio with `--uninstall`, which runs the confirmation from a temporary copy to release the installed binaries. Removal checks the install marker and preserves unrelated files.
 
 [Ui](../src/Application/Ui.cs) contains the seven translations shared by the installer, Studio, tray and preview. The selected language tag is stored in `Sakura.ini`. Unsupported Windows locales fall back to English. Windows supplies native dialog buttons in the system language.
 
@@ -35,19 +35,27 @@ Preferences live next to the executable. A local session event asks the desktop 
 
 The icon builder draws a procedural glyph flower, using a simplified silhouette for very small Windows icons. The build produces `artifacts/Sakura-ASCII.png` and `artifacts/Sakura.ico`. To render deterministic review images, run `.\tools\Build-Studio.ps1 -OutDir (Resolve-Path artifacts/Release).Path -Proof` after a build, then `.\artifacts\Release\Sakura.Proof.exe --proof`. The test-only `--film` mode writes 1600 × 900 BGRA frames at 30 FPS to stdout. The video uses a synthetic desktop background and a fixed moonlit time.
 
+## Display layout
+
+[DisplayLayout](../src/Application/DisplayLayout.cs) maps a horizontal row of landscape displays with a common vertical overlap onto one world. [Outputs](../src/Windows/Outputs.cs) enumerates the physical rectangles, sorts them by X and converts each origin to Explorer client coordinates. Each active monitor gets a child window. A topology change releases the old swap chains and rebuilds the output set. Unsupported arrangements use the selected display or the primary fallback.
+
+Duplicate uses the whole frame for each output. Span weights each slice by the screen’s width divided by its height. Rounding shared edges to even world coordinates keeps the seam identical at both quality scales. The landscape compensates for the wider projection when drawing the tree, island, sun and moon. Replanting the canopy preserves the world clock, petals and waves.
+
+Pointer input uses the same slice bounds. Crossing screens resets the previous sample so a change in scaling cannot create a swipe. Coverage detection considers all active work areas.
+
 ## From a swipe to a ripple
 
 1. The host maps the cursor into 2560 × 1440 world coordinates in either quality mode. It discards the previous point when the cursor leaves the scene.
 2. A swipe over flowers adds velocity to occupied spring cells whose centers lie within 72 world pixels. The influence decays to zero at the edge. The wood is composited once into the background. It has no pointer response.
 3. A fast swipe can release a petal. The wind and user impulses have separate random streams. The simulation runs at 30 steps per second with a pool of 220 petals.
 4. An impact displaces the shared wave grid. Two reusable height buffers hold the current and preceding time steps. Surface slopes move the reflected sample from the current frame.
-5. The visible Direct3D desktop in Detailed targets 15 FPS independent of focus and cursor location. Eco and the CPU fallback idle at 8 FPS and rise to 15 FPS for pointer interaction. All previews use 15 FPS. The host advances the simulation on scheduled deadlines, so a slightly early or late wake does not change the number of physics steps. A one-shot waitable timer sleeps between frames and falls back to a timed message wait if unavailable.
+5. The visible Direct3D desktop in Detailed targets the selected 15, 24 or 30 FPS independent of focus and cursor location. Eco and the CPU fallback idle at 8 FPS and rise to the selected rate for pointer interaction. All previews use 15 FPS. The host advances the simulation on scheduled deadlines, so a slightly early or late wake does not change the number of physics steps. A one-shot waitable timer sleeps between frames and falls back to a timed message wait if unavailable.
 
 ## Rendering
 
-The desktop creates its child window before selecting a renderer. Both implementations of `SceneRenderer` share sky calculations, seeded scanline parameters, particle geometry and fixed-step simulation. The desktop tries a hardware D3D11 device first. If setup fails or texture mapping or presentation reports a device error, the CPU renderer continues with the same world. Use `--cpu` for a forced GDI run.
+The desktop creates its child windows before selecting a renderer. Both implementations of `SceneRenderer` share sky calculations, seeded scanline parameters, particle geometry and fixed-step simulation. The desktop tries a hardware D3D11 device first. If setup fails or texture mapping or presentation reports a device error, the CPU renderer continues with the same world. Use `--cpu` for a forced GDI run.
 
-[CompileShaders.cs](../tools/CompileShaders.cs) compiles [Scene.hlsl](../src/Rendering/Scene.hlsl) for each raster scale at build time. [D3D11.cs](../src/Rendering/D3D11.cs) owns the x64 COM references and windowed swap chain. [GpuRenderer.cs](../src/Rendering/GpuRenderer.cs) submits the following passes on the window thread.
+[CompileShaders.cs](../tools/CompileShaders.cs) compiles [Scene.hlsl](../src/Rendering/Scene.hlsl) for each raster scale at build time. [D3D11.cs](../src/Rendering/D3D11.cs) owns the x64 COM references and one windowed swap chain per output. [GpuRenderer.cs](../src/Rendering/GpuRenderer.cs) submits the following passes on the window thread.
 
 The GPU renderer reads the terrain once at startup in 32-row bands. Each band includes contributions from wood stamps crossing its edges. A bit mask keeps the island available for pointer hit testing. Keep `Sakura.bin` alongside the program for a possible CPU fallback.
 
@@ -55,8 +63,8 @@ The host schedules live sky changes after presentation so the refresh can run be
 
 1. Copy the cached sky texture into the scene target. Draw stars and blossoms as instanced quads. Only rotations used by the canopy enter the atlas. The largest covered radius sets the tile size. Each texel holds one byte, with zero reserved for transparent space. Dynamic textures use write-discard mapping and only active instances are transferred.
 2. Resolve the strip from the shoreline to the base of the island. The lower reflection can sample this strip without reading from the active render target.
-3. Composite the sky, strip and lower lake into the swap chain. Sample the current wave heights and the rendered canopy to distort reflections.
-4. Draw petals and fireflies, then present. Only the test suite reads pixels back from the GPU.
+3. Composite the sky, strip and lower lake into the output target. Sample the current wave heights and the rendered canopy to distort reflections.
+4. Draw petals and fireflies. Single display renders directly to the swap chain. Multiple outputs copy full frames or contiguous rectangles from a shared GPU texture before presentation. GDI uses the same source bounds with `StretchDIBits`. Only the test suite reads pixels back from the GPU.
 
 ## Extending the scene
 
@@ -74,8 +82,8 @@ Run `.\Build.ps1` before submitting a change. The tests compare two worlds with 
 
 - `-Stress` simulates ten minutes per mode with 9,000 pointer events.
 - `-Benchmark` warms the renderer, measures 240 frames per mode and saves a detailed sample in `artifacts/Release/sample.png`.
-- `-GpuTest` requires hardware Direct3D 11. It compares the full shoreline hit mask and eight UTC snapshots in each mode before presentation, then exercises the Windows host in hidden windows. It fails on fallback. The average absolute channel error must stay below 0.1 on a 0–255 scale, with fewer than 0.01% of pixels differing by more than four levels on any channel.
-- `-WindowTest` exercises GDI presentation in a hidden window. Test actual Explorer placement manually when changing Windows integration.
+- `-GpuTest` requires hardware Direct3D 11. It compares the full shoreline hit mask and eight UTC snapshots in each mode before presentation, then exercises the Windows host in hidden windows. It also compares both duplicate outputs and each panoramic slice pixel for pixel with the original GPU frame. It fails on fallback. The average absolute channel error must stay below 0.1 on a 0–255 scale, with fewer than 0.01% of pixels differing by more than four levels on any channel.
+- `-WindowTest` exercises hidden GDI windows, layout transitions, tray and Studio pause state, language changes, blocked writes, setup, upgrade and removal. Test actual Explorer placement manually when changing Windows integration.
 
 [Measure-Wallpaper.ps1](../tools/Measure-Wallpaper.ps1) samples the signed `Sakura.PresentedFrames` window property. Positive counts indicate Direct3D, negative counts indicate GDI. The counter measures frames submitted by the host. CPU time covers the wallpaper process, excluding the desktop compositor and GPU. Working set includes shared pages. The script samples it once per second and reports mean, sampled peak and final size. Driver caches and shared code pages can change these values between launches. Record the screen resolution, quality mode, activity and elapsed time with any result.
 

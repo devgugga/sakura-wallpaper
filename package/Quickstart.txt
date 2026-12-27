@@ -4,6 +4,9 @@ https://github.com/devgugga/sakura-wallpaper
 Open Sakura.Studio.exe to explore the welcome sequence and settings.
 Select the globe to change language. "Watch the opening" previews the petal.
 "Apply to desktop" starts the selected scene. Esc skips the reveal.
+Open the monitor selector for Single display, Duplicate or Span.
+Span works across a horizontal row of landscape displays.
+Changes apply immediately. Pause freezes the frame. Resume continues the animation.
 Click the blossom in the system tray to reopen Studio. Right-click to freeze, resume or quit.
 Installed copies check for new releases when Studio opens. Click the version to update.
 To remove an installation, close Studio and open Windows Settings > Apps > Installed apps.
@@ -20,8 +23,8 @@ Eco.cmd runs Eco. Use Stop.cmd before switching modes.
 Stop.cmd closes the desktop wallpaper. Running Sakura.exe again does the same.
 
 Brush the pink blossoms or move across the lake.
-The wallpaper pauses when the foreground window covers the primary work area.
-If Explorer restarts or your monitor layout changes, reopen Sakura.
+The wallpaper pauses automatically when all active work areas are covered.
+If the wallpaper disappears after Explorer restarts, reopen Sakura.
 
 Abra Sakura.Studio.exe para explorar o Sakura e configurar o wallpaper.
 "Ver a transicao" mostra a petala sem alterar o desktop. Esc pula a cena.
@@ -29,6 +32,9 @@ Abra Sakura.Studio.exe para explorar o Sakura e configurar o wallpaper.
 feche o Studio e abra Configuracoes > Aplicativos > Aplicativos instalados.
 Use o globo para escolher o idioma e clique na versao no Studio instalado para atualizar.
 
+Em Monitores, escolha um monitor, Duplicar ou Estender.
+Para estender, alinhe os monitores em modo paisagem lado a lado no Windows.
+As mudancas sao aplicadas na hora. Pausar congela a cena. Retomar continua a animacao.
 Clique na flor da bandeja do Windows para abrir o Studio. Use o botao direito
 para congelar a animacao, retomar ou sair.
 

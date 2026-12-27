@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="#install-sakura"><strong>Install Sakura</strong></a> ·
+  <a href="#displays">Displays</a> ·
   <a href="#a-day-in-30-seconds">Explore the sky</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
@@ -19,13 +20,13 @@ Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree]
 [**Download Sakura-Setup.exe**](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Setup.exe) · [Portable ZIP](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Windows-x64.zip) · [Release notes and checksums](https://github.com/devgugga/sakura-wallpaper/releases/latest)
 
 1. Open `Sakura-Setup.exe`. Select the globe to change the language. Choose **Watch the opening** for a preview or **Get started** to set up your desktop.
-2. Pick a monitor and a quality mode. Leave **Keep the night sky** off to follow the sun. Select **Continue**.
+2. Choose a display layout and a quality mode. Leave **Keep the night sky** off to follow the sun. Select **Continue**.
 3. Choose whether to start at Windows sign-in, then select **Install Sakura**. Press <kbd>Esc</kbd> during the opening to skip ahead to Studio.
 
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/studio.png">
-    <img src="docs/arrival.webp" width="100%" alt="A sapling grows in the installer. A single petal falls into the lake. The view pulls back to reveal the wallpaper and Sakura Studio.">
+    <img src="docs/arrival.webp" width="100%" alt="A sapling grows in the installer. A single petal falls into the lake. The view pulls back to reveal the wallpaper. Studio previews Duplicate and Span.">
   </picture>
   <br>
   <em>Everything starts with a single petal.</em>
@@ -33,9 +34,23 @@ Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree]
 
 Sakura starts in your Windows display language when supported, with English as the fallback. Use the globe on the welcome screen or in Studio to switch between **English**, **Português (BR)**, **Español**, **Français**, **Deutsch**, **日本語** and **简体中文**.
 
-Open **Sakura Wallpaper** from the Start menu to change the frame rate, switch monitors, or toggle mouse interaction, petals, fireflies, stars and meteors. [Studio](docs/studio.png) saves changes to `Sakura.ini`. Close the panel and only the wallpaper keeps running.
+Open **Sakura Wallpaper** from the Start menu to change the frame rate, switch monitors, or toggle mouse interaction, petals, fireflies, stars and meteors. [Studio](docs/studio.png) applies each change to the running scene and saves it in `Sakura.ini`. Choose **Pause** to freeze the current frame or **Resume** to bring it back to life. Close the panel and only the wallpaper keeps running.
 
 **Look for the blossom in the Windows system tray.** Click it to reopen Studio. Right-click to freeze the animation in place, resume it or quit Sakura. Windows may put the blossom under the hidden icons arrow.
+
+## Displays
+
+Open the monitor selector in Studio. Choose **Duplicate** to see the same petals touch the water on every screen. Choose **Span** to watch one lake stretch from the moon to the tree.
+
+![Studio showing a single moonlit valley across a 1080p display on the left and a 4K display on the right](docs/displays.png)
+
+| Layout | What you see |
+| --- | --- |
+| Single display | Select a monitor in the preview. The other screens keep their Windows background. |
+| Duplicate | Every screen shows the full scene. Brush the blossoms on one and watch them move on all of them. |
+| Span | Landscape displays arranged side by side share a single scene, ordered from left to right. |
+
+Span divides the image by aspect ratio. A 1080p and a 4K screen with the same proportions each get half the valley. Align the screens in **Windows Settings → System → Display** so they form a horizontal row. If the layout no longer supports Span, Sakura falls back to one monitor.
 
 ## Updates
 
@@ -46,7 +61,7 @@ Coming from v0.2.0? Close Studio and run the [latest installer](https://github.c
 <details>
 <summary><strong>Portable edition, pause and removal</strong></summary>
 
-Setup installs to `%LOCALAPPDATA%\Programs\Sakura` for your Windows account. Sign-in launch is optional. Choose **Pause** in Studio to reveal your original Windows background. To uninstall, close Studio, open **Windows Settings → Apps → Installed apps**, find **Sakura Wallpaper** and choose **Uninstall**. Confirm removal in the dialog. This also removes your preferences and Sakura shortcuts.
+Setup installs to `%LOCALAPPDATA%\Programs\Sakura` for your Windows account. Sign-in launch is optional. Choose **Quit Sakura** from the tray to reveal your original Windows background. To uninstall, close Studio, open **Windows Settings → Apps → Installed apps**, find **Sakura Wallpaper** and choose **Uninstall**. Confirm removal in the dialog. This also removes your preferences and Sakura shortcuts.
 
 For the portable edition, extract the entire `Sakura-Windows-x64.zip` into a writable folder. Keep the libraries and `Sakura.bin` beside the executables.
 
@@ -94,7 +109,7 @@ Both modes run the same simulation at 30 steps per second. Studio lets you set a
 | Detailed · Detalhado | 2560 × 1440 | Holds the selected target while visible, even when another monitor has focus. |
 | Eco · Econômico | 1280 × 720 | Drops to 8 FPS at rest and returns to the selected target during interaction. |
 
-Sakura fills one monitor at a time and pauses when it detects a window covering that screen. The scene is composed for 16:9. If the GPU device fails to start or is lost, the CPU renderer takes over with the same idle policy as Eco.
+All displays share one simulation and one rendered frame. Span shares the internal resolution across the row. Detailed preserves more of the ASCII texture on wide layouts. Sakura pauses automatically when it detects that all active displays are covered. If the GPU device fails to start or is lost, the CPU renderer takes over with the same idle policy as Eco.
 
 <details>
 <summary><strong>Measure performance or troubleshoot the desktop</strong></summary>
@@ -103,7 +118,7 @@ With the wallpaper visible, run `.\tools\Measure-Wallpaper.ps1 -Seconds 60` from
 
 To test CPU rendering directly, run `.\Sakura.exe --preview --cpu` from the application folder. Use `.\Sakura.exe --cpu` for the desktop.
 
-Sakura attaches to an internal Explorer window. If Explorer restarts or your monitor layout changes, reopen Sakura. If your Windows build lacks a compatible desktop layer, use the windowed preview.
+Sakura attaches to an internal Explorer window. Sakura refreshes the layout when Windows reports a display change. If Explorer restarts and the wallpaper disappears, reopen Sakura. If your Windows build lacks a compatible desktop layer, use the windowed preview.
 
 </details>
 
@@ -127,7 +142,7 @@ Open [Sakura.sln](Sakura.sln) in Rider or Visual Studio. Start with the [archite
 .\Build.ps1 -Stress -Benchmark -WindowTest
 ```
 
-The benchmark covers CPU rendering and excludes Windows composition. The window tests exercise hidden previews, tray registration, setup, upgrades, per-user registration, shortcuts, startup opt-in, removal and the first-frame signal between Studio and the wallpaper in isolation. Add `-GpuTest` on Direct3D feature level 11.0 or newer to compare hardware rendering with the CPU reference.
+The benchmark covers CPU rendering and excludes Windows composition. The window tests exercise hidden previews, layout changes, pause and resume, settings recovery, tray registration, setup, upgrades, per-user registration, shortcuts, startup opt-in, removal and the first-frame signal between Studio and the wallpaper in isolation. Add `-GpuTest` on Direct3D feature level 11.0 or newer to compare hardware rendering with the CPU reference and verify each display against the shared frame.
 
 The [opening animation](src/Studio/Reveal.cs) and [ASCII flower](src/Studio/Artwork.cs) are drawn in code. The demo above uses a simulated desktop and a fixed moonlit sky. During installation, the first ripple carries over into the live wallpaper.
 
