@@ -223,6 +223,28 @@ namespace Sakura.Tests
             }
         }
 
+        static void ArrivalHandoff(Landscape art)
+        {
+            var reveal = new Arrival(art.Anchors);
+            var desktop = new Arrival(art.Anchors);
+            for (int i = -90; i <= 83; i++) reveal.Advance(i / 30.0);
+            desktop.Advance(83 / 30.0);
+            Require(reveal.World.Time == desktop.World.Time, "Transition time mismatch.");
+            var a = reveal.World.Lake.Heights;
+            var b = desktop.World.Lake.Heights;
+            for (int i = 0; i < a.Length; i++)
+                Require(a[i] == b[i], "Wave changed during the handoff.");
+
+            var impact = new Arrival(art.Anchors);
+            impact.Advance(0);
+            var control = new World(art.Anchors, Arrival.Seed);
+            for (int i = 0; i < 271; i++) control.Step();
+            impact.Advance(.04);
+            int cell = (1 + (Arrival.Y - World.Shore) / 3) * Surface.Stride + 1 + Arrival.X / 8;
+            Require(impact.World.Lake.Heights[cell] != control.Lake.Heights[cell], "Missing arrival wave.");
+            Console.WriteLine("Opening ripple and deterministic desktop handoff passed.");
+        }
+
         static void Astronomy()
         {
             // USNO primary phases in UTC. Check intermediate quarters as well
@@ -272,6 +294,7 @@ namespace Sakura.Tests
                 {
                     var art = new Landscape(Path.Combine(DirectoryPath, "Sakura.bin"), eco);
                     Integration(art);
+                    ArrivalHandoff(art);
                     if (Array.IndexOf(args, "--gpu") >= 0)
                         CompareGpu(art);
                     if (Array.IndexOf(args, "--stress") >= 0)

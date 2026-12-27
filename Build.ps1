@@ -35,11 +35,21 @@ try {
             if ($test.ExitCode) { throw "Window test failed ($arguments)." }
         }
     }
-    $files = @('Sakura.exe','Sakura.Domain.dll','Sakura.Application.dll','Sakura.Rendering.dll','Sakura.bin')
+    & .\tools\Build-Studio.ps1 -OutDir $out
+    $files = @('Sakura.exe','Sakura.Studio.exe','Sakura.Domain.dll','Sakura.Application.dll','Sakura.Rendering.dll','Sakura.bin')
     $paths = @($files | ForEach-Object { Join-Path $out $_ })
     $paths += @('package\Preview.cmd','package\Eco.cmd','package\Stop.cmd','package\Quickstart.txt','LICENSE')
     Compress-Archive -LiteralPath $paths -DestinationPath 'artifacts\Sakura-Windows-x64.zip' -Force
-    Write-Output 'Ready: artifacts\Sakura-Windows-x64.zip'
+    & "$framework\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 `
+        /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll `
+        /win32manifest:src/Windows/Sakura.manifest /win32icon:artifacts/Sakura.ico /out:artifacts/Sakura-Setup.exe `
+        /resource:artifacts/Sakura-Windows-x64.zip,Sakura.zip tools\Setup\Bootstrap.cs
+    if ($LASTEXITCODE) { throw 'Setup compilation failed.' }
+    if ($WindowTest) {
+        $test = Start-Process -FilePath .\artifacts\Sakura-Setup.exe -ArgumentList '--check' -WindowStyle Hidden -PassThru
+        if (-not $test.WaitForExit(25000) -or $test.ExitCode) { throw 'Isolated setup test failed.' }
+    }
+    Write-Output 'Ready: artifacts\Sakura-Windows-x64.zip and artifacts\Sakura-Setup.exe'
 }
 finally {
     $env:TEMP, $env:TMP = $originalTemp, $originalTmp

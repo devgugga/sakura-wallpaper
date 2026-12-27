@@ -6,6 +6,7 @@ namespace Sakura.Rendering
 {
     public abstract class SceneRenderer : ISceneRenderer
     {
+        public Preferences Options = new Preferences();
         internal const int Shore = World.Shore, Ground = World.Ground, stride = Surface.Stride;
         internal readonly int scale, width, heightPixels;
         internal readonly SkyPainter painter;
@@ -118,7 +119,7 @@ namespace Sakura.Rendering
 
         internal void Petals(Petal[] petals, double t)
         {
-            for (int i = 0; i < petals.Length; i++)
+            for (int i = 0; Options.Petals && i < petals.Length; i++)
             {
                 Petal p = petals[i];
                 if (p.Life <= 0)
@@ -135,7 +136,7 @@ namespace Sakura.Rendering
                 DrawPetal(x, y, r, cs, sn, length, thick, alpha, p.Pale);
             }
 
-            if (painter.Night < .01)
+            if (!Options.Fireflies || painter.Night < .01)
                 return;
             for (int i = 0; i < 92; i++)
             {

@@ -10,10 +10,15 @@ Sakura grew out of [Moonlit Bloom](https://github.com/devgugga/moonlit-bloom). I
 
 ## Try it
 
-Extract the entire ZIP into a writable folder. Keep the executable, libraries and `Sakura.bin` together. The app runs locally on Windows 11 x64 with .NET Framework 4.8 or later.
+Build with `.\Build.ps1` for the setup and Studio in this branch. The published release may predate these features.
+
+**Installer.** Run `Sakura-Setup.exe` and choose **Ver a transição** for a preview or **Começar** for setup. **Instalar Sakura** installs for the current account in `%LOCALAPPDATA%\Programs\Sakura`, adds a Start menu shortcut and starts the wallpaper. Windows sign-in launch is opt-in. Run the installer again to open settings or remove the installation and its preferences.
+
+**Portable.** Extract the entire ZIP into a writable folder. Keep the executable, libraries and `Sakura.bin` together. The app runs locally on Windows 11 x64 with .NET Framework 4.8 or later.
 
 | Open | What happens |
 | --- | --- |
+| `Sakura.Studio.exe` | Explore onboarding, preview the reveal, then use **Usar no desktop** to apply. Subsequent launches open settings. |
 | `Preview.cmd` | Try it in a window. Space pauses, Esc closes. |
 | `Sakura.exe` | Start Detailed at 2560 × 1440 internal resolution. |
 | `Eco.cmd` | Start Eco at 1280 × 720 with the same simulation. |
@@ -21,9 +26,9 @@ Extract the entire ZIP into a writable folder. Keep the executable, libraries an
 
 Detailed and Eco use Direct3D 11 hardware acceleration when available. The app switches to the CPU renderer if the device cannot start or is lost. Run `Sakura.exe --cpu` or `Sakura.exe --preview --cpu` to select it manually.
 
-Stop the current session before switching modes. Launching a second wallpaper instance closes the first. The preview runs independently.
+Use Studio to change monitor, quality, frame rate, lighting, pointer response, petals, fireflies and starlight. These controls are saved locally in `Sakura.ini`. Close Studio to leave only the wallpaper running. For a manual mode switch outside Studio, stop the current session first. Launching a second wallpaper instance closes the first. The preview runs independently.
 
-The scene fills the primary monitor and is composed for 16:9. It pauses when a covering window is detected on that screen, including when focus moves to a second monitor. The app uses the current pointer position over the scene, makes no network requests and leaves Windows startup and wallpaper settings alone.
+The scene fills one selected monitor (primary by default) and is composed for 16:9. It pauses when a covering window is detected on that screen, including when focus moves to a second monitor. The app uses the current pointer position over the scene, makes no network requests and leaves the static Windows wallpaper intact.
 
 **Explorer compatibility.** The desktop host uses Explorer's internal window layout. If Explorer restarts or the monitor layout changes, reopen Sakura. If a Windows build does not expose a compatible desktop layer, try the preview.
 
@@ -54,7 +59,7 @@ From the repository root, run in PowerShell on Windows x64 with .NET Framework 4
 
 The script uses the MSBuild and C# compiler bundled with .NET Framework. It compiles the shaders with the Windows shader compiler, embeds them in the rendering library, generates the landscape, tests both resolutions and packages `artifacts\Sakura-Windows-x64.zip`. No NuGet restore or separate checkout is required. Open `Sakura.sln` in Rider or Visual Studio to work on the code.
 
-For a longer run, use `.\Build.ps1 -Stress -Benchmark -WindowTest`. The window test opens a hidden window without attaching to the desktop. Benchmark times cover the CPU renderer and exclude Windows composition. On a PC with Direct3D feature level 11.0 or newer, add `-GpuTest` to verify hardware rendering against the CPU reference.
+For a longer run, use `.\Build.ps1 -Stress -Benchmark -WindowTest`. The window test exercises hidden preview windows and checks installation, shortcuts, startup opt-in, removal and the WPF reveal in temporary directories. Benchmark times cover the CPU renderer and exclude Windows composition. On a PC with Direct3D feature level 11.0 or newer, add `-GpuTest` to verify hardware rendering against the CPU reference.
 
 To measure a running wallpaper, leave the desktop visible and run `.\tools\Measure-Wallpaper.ps1`. It reports the backend, frame count, process CPU usage as a percentage of the whole machine, and resident memory sampled once per second for a minute. A covered desktop can pause rendering.
 

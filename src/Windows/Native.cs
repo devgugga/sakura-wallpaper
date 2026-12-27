@@ -54,6 +54,18 @@ namespace Sakura.Windows
         [DllImport("kernel32.dll")]
         internal static extern bool CloseHandle(IntPtr handle);
 
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Display
+        {
+            public int Size;
+            public Rect Bounds, Work;
+            public uint Flags;
+        }
+        [DllImport(U)]
+        internal static extern IntPtr MonitorFromPoint(Point point, uint flags);
+        [DllImport(U, CharSet = CharSet.Unicode)]
+        internal static extern bool GetMonitorInfo(IntPtr screen, ref Display info);
+
         internal delegate IntPtr WndProc(IntPtr h, uint m, IntPtr w, IntPtr l);
         [DllImport(U, CharSet = CharSet.Unicode)]
         internal static extern IntPtr FindWindow(string cls, string text);

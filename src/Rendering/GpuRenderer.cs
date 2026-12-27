@@ -207,7 +207,7 @@ namespace Sakura.Rendering
         {
             gpu.CopyImage(scene, background);
             gpu.Target(scene.Target, heightPixels);
-            if (painter.Night > .01) Stars(state.Time);
+            if (Options.Stars && painter.Night > .01) Stars(state.Time);
             for (int n = 0; n < flowers.Length; n++)
             {
                 double x, y;

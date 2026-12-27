@@ -12,7 +12,14 @@ namespace Sakura.Windows
     // One borderless child of the desktop. No startup entry or wallpaper setting is changed.
     internal static class Desktop
     {
-        const string StopName = @"Local\Sakura.MoonlitBloom.Exit.v1";
+        const string StopName = Preferences.Stop;
+        static readonly string directory = AppDomain.CurrentDomain.BaseDirectory;
+        static Preferences settings;
+        static EventWaitHandle changed;
+        static long impactTicks;
+        static Arrival arrival;
+        static Native.Point origin;
+        static bool applying;
         static readonly IntPtr Z = IntPtr.Zero;
         static readonly Native.WndProc proc = Window;
         static Native.BitmapInfo bmi;
@@ -121,11 +128,21 @@ namespace Sakura.Windows
             }
         }
 
+        static void SelectDisplay()
+        {
+            var info = new Native.Display { Size = Marshal.SizeOf(typeof(Native.Display)) };
+            var target = new Native.Point { x = settings.X, y = settings.Y };
+            if (!Native.GetMonitorInfo(Native.MonitorFromPoint(target, 1), ref info))
+                throw new InvalidOperationException("Monitor indisponível.");
+            screenW = info.Bounds.r - info.Bounds.l;
+            screenH = info.Bounds.b - info.Bounds.t;
+            work = info.Work;
+            origin = new Native.Point { x = info.Bounds.l, y = info.Bounds.t };
+        }
+
         static void Create()
         {
-            screenW = Native.GetSystemMetrics(0);
-            screenH = Native.GetSystemMetrics(1);
-            Native.SystemParametersInfo(48, 0, out work, 0);
+            SelectDisplay();
             if (!preview)
             {
                 Detect();
@@ -145,7 +162,6 @@ namespace Sakura.Windows
             uint ex = preview ? 0u : 0x08000080u | (raised ? 0x80000u : 0u);
             uint style = preview ? 0x00ca0000u : 0x40000000u;
             int w = preview ? Math.Min(1280, screenW * 3 / 4) : screenW, h = preview ? w * 9 / 16 + 38 : screenH;
-            Native.Point origin = new Native.Point();
             if (preview)
             {
                 origin.x = (screenW - w) / 2;
@@ -163,6 +179,12 @@ namespace Sakura.Windows
             if (raised && !Native.SetLayeredWindowAttributes(hwnd, 0, 255, 2))
                 throw new Exception("Camada indisponível.");
             InitializeRenderer();
+            Configure();
+            if (arrival != null)
+            {
+                arrival.Advance((DateTime.UtcNow.Ticks - impactTicks) / (double)TimeSpan.TicksPerSecond);
+                arrival = null;
+            }
             if (testing)
                 return;
             if (!preview)
@@ -280,6 +302,7 @@ namespace Sakura.Windows
                 gpu = null;
             }
             renderer = new CpuRenderer(landscape, seed);
+            renderer.Options = settings;
             if (overrideUtc.HasValue) renderer.SetTime(overrideUtc.Value, true);
             wallpaper = new Wallpaper(world, renderer);
         }
@@ -305,6 +328,38 @@ namespace Sakura.Windows
                 }
             }
             UseCpu();
+        }
+
+        static void Configure()
+        {
+            renderer.Options = settings;
+            overrideUtc = settings.Night ? (DateTime?)settings.SkyTime(DateTime.UtcNow) : null;
+            refresh = settings.Night;
+        }
+
+        static void Reload()
+        {
+            var previous = settings;
+            settings = Preferences.Load(directory);
+            if (previous.X != settings.X || previous.Y != settings.Y)
+            {
+                SelectDisplay();
+                if (!Native.ScreenToClient(host, ref origin) ||
+                    !Native.SetWindowPos(hwnd, raised ? view : Z, origin.x, origin.y, screenW, screenH, 0x50))
+                    throw new InvalidOperationException("Não foi possível mover a cena.");
+            }
+            if (previous.Eco != settings.Eco)
+            {
+                if (gpu != null) gpu.Dispose();
+                gpu = null;
+                landscape = new Landscape(Path.Combine(directory, "Sakura.bin"), settings.Eco);
+                bmi.width = landscape.Width;
+                bmi.height = -landscape.Height;
+                InitializeRenderer();
+            }
+            Configure();
+            refresh = true;
+            lastX = -1;
         }
 
         static void Render(double elapsed)
@@ -385,11 +440,18 @@ namespace Sakura.Windows
         static IntPtr timer;
         static void Run(EventWaitHandle exit, bool eco)
         {
-            seed = Guid.NewGuid().GetHashCode();
+            seed = impactTicks == 0 ? Guid.NewGuid().GetHashCode() : Arrival.Seed;
             landscape = new Landscape(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Sakura.bin"), eco);
-            world = new World(landscape.Anchors, seed);
-            for (int i = 0; i < 180; i++)
-                world.Step();
+            if (impactTicks != 0)
+            {
+                arrival = new Arrival(landscape.Anchors);
+                world = arrival.World;
+            }
+            else
+            {
+                world = new World(landscape.Anchors, seed);
+                for (int i = 0; i < 180; i++) world.Step();
+            }
             bmi = new Native.BitmapInfo
             {
                 size = 40,
@@ -421,6 +483,12 @@ namespace Sakura.Windows
                 double now = clock.Elapsed.TotalSeconds;
                 if (testing && now >= 2)
                     break;
+                if (!preview && changed.WaitOne(0))
+                {
+                    Reload();
+                    eco = settings.Eco;
+                    check = next = interval = 0;
+                }
                 if (now >= check)
                 {
                     if (!Native.IsWindow(hwnd) || (!preview && !Native.IsWindow(host)))
@@ -455,7 +523,7 @@ namespace Sakura.Windows
                         next = now;
                         if (interval > 0) elapsed += late;
                     }
-                    if (!testing)
+                    if (!testing && settings.Touch)
                         Pointer(now);
                     if (tour != null)
                     {
@@ -473,7 +541,7 @@ namespace Sakura.Windows
                     // Keep Detailed smooth while the primary screen is visible,
                     // including when another monitor owns the cursor or focus.
                     bool smooth = preview || (gpu != null && !eco) || now < interactiveUntil;
-                    int rate = smooth ? Wallpaper.FramesPerSecond : IdleFramesPerSecond;
+                    int rate = smooth ? settings.Fps : IdleFramesPerSecond;
                     interval = 1.0 / rate;
                     next += interval;
                 }
@@ -497,7 +565,12 @@ namespace Sakura.Windows
                     case "--check": testing = true; break;
                     case "--preview": preview = true; break;
                     case "--stop": stop = true; break;
-                    default: return 2;
+                    case "--apply": applying = true; break;
+                    default:
+                        if (!arg.StartsWith("--arrival=") || !long.TryParse(arg.Substring(10), out impactTicks) ||
+                            impactTicks < 1 || impactTicks > DateTime.MaxValue.Ticks) return 2;
+                        applying = true;
+                        break;
                 }
             }
             if ((stop && args.Length != 1) || (preview && testing)) return 2;
@@ -506,17 +579,21 @@ namespace Sakura.Windows
             {
                 Native.SetProcessDpiAwarenessContext((IntPtr)(-4));
                 bool owner;
+                using (changed = new EventWaitHandle(false, EventResetMode.AutoReset, preview ? null : Preferences.Changed))
                 using (EventWaitHandle exit = new EventWaitHandle(false, EventResetMode.ManualReset, preview ? null : StopName, out owner))
                 {
                     if (!owner || stop)
                     {
-                        exit.Set();
+                        if (applying && !stop) changed.Set();
+                        else exit.Set();
                         return 0;
                     }
 
                     if (!preview)
                         Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal;
-                    Run(exit, eco);
+                    settings = preview ? new Preferences() : Preferences.Load(directory);
+                    settings.Eco |= eco;
+                    Run(exit, settings.Eco);
                 }
 
                 return 0;

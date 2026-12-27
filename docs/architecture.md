@@ -19,6 +19,14 @@ Landscape (build only) ──► Sakura.bin ──► Rendering
 | [Windows](../src/Windows) | Creates the objects, manages the Explorer child window, converts screen coordinates, handles pause and presents pixels. |
 | [Landscape](../tools/Landscape) | Generates the sky, island, glyph coverage and tree coordinates using System.Drawing. Runs during the build. |
 
+## Studio and setup
+
+[Studio](../src/Studio) is a separate WPF process compiled by [Build-Studio.ps1](../tools/Build-Studio.ps1). The desktop host has no WPF dependency. Both processes use [Preferences](../src/Application/Preferences.cs) and the same seeded opening simulation. The studio uses an alpha window to animate the fall. An impact at world coordinate (771, 1184) disturbs the live wave field. During the pullback the desktop starts with the same seed and catches up from the timestamp of impact. Studio can then exit independently.
+
+Preferences live next to the executable. A local session event asks the desktop to reload them. Only a raster scale change recreates the renderer. The installer embeds the portable ZIP, stages files in a private directory and runs Studio in setup mode. The Start menu shortcut targets the installed Studio. The optional sign-in shortcut starts only the desktop. Setup removal preserves unrelated files.
+
+The icon builder draws a procedural glyph flower, using a simplified silhouette for very small Windows icons. The build produces `artifacts/Sakura-ASCII.png` and `artifacts/Sakura.ico`. To render deterministic review images, run `.\tools\Build-Studio.ps1 -OutDir (Resolve-Path artifacts/Release).Path -Proof` after a build, then `.\artifacts\Release\Sakura.Proof.exe --proof`. The test-only `--film` mode writes 1600 × 900 BGRA frames at 30 FPS to stdout. The video uses a synthetic desktop background and a fixed moonlit time.
+
 ## From a swipe to a ripple
 
 1. The host maps the cursor into 2560 × 1440 world coordinates in either quality mode. It discards the previous point when the cursor leaves the scene.

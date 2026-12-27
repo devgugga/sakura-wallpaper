@@ -1,6 +1,11 @@
 Sakura  /  Windows x64
 https://github.com/devgugga/sakura-wallpaper
 
+Open Sakura.Studio.exe to explore the welcome sequence and settings.
+"Ver a transicao" previews the petal without changing the wallpaper.
+"Usar no desktop" starts the selected scene. Esc skips the reveal.
+Run Sakura-Setup.exe again to remove a per-user installation.
+
 Extract all files together before running.
 Preview.cmd opens a window. Space pauses it and Escape closes it.
 T plays a 30-second day tour. Keys 1-4 show dawn, noon, dusk and night.
@@ -15,6 +20,11 @@ Stop.cmd closes the desktop wallpaper. Running Sakura.exe again does the same.
 Brush the pink blossoms or move across the lake.
 The wallpaper pauses when the foreground window covers the primary work area.
 If Explorer restarts or your monitor layout changes, reopen Sakura.
+
+Abra Sakura.Studio.exe para explorar o Sakura e configurar o wallpaper.
+"Ver a transicao" mostra a petala sem alterar o desktop. Esc pula a cena.
+"Usar no desktop" aplica as escolhas. Para remover uma instalacao,
+abra Sakura-Setup.exe novamente e siga a opcao de remocao.
 
 Extraia todos os arquivos juntos.
 Preview.cmd abre uma janela. Espaco pausa e Esc fecha.

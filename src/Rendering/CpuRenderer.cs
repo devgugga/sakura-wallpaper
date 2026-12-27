@@ -31,7 +31,7 @@ namespace Sakura.Rendering
         public override void Draw(World state)
         {
             Buffer.BlockCopy(sky, 0, Pixels, 0, sky.Length * 4);
-            if (painter.Night > .01)
+            if (Options.Stars && painter.Night > .01)
                 Stars(state.Time);
             DrawFlowers(state.Tree);
             Lake(state.Lake.Heights, state.Time);
