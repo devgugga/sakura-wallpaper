@@ -16,7 +16,7 @@ namespace Sakura.Rendering
         readonly byte[] canopy = new byte[Columns * Rows];
         readonly Seasons seasons;
         public int LightX, WaterColor, Glint;
-        public double Night, Strength;
+        public double Night, Strength, Cloud;
         // Compensate the sky disks for the final horizontal expansion.
         readonly double Stretch;
         int top, middle, bottom, light, haze;
@@ -116,6 +116,7 @@ namespace Sakura.Rendering
             bottom=Rgb.Add(bottom,Rgb.Color(0xff6814,.35*seasons.Autumn*Night));
             WaterColor=Mix(WaterColor,seasons.Lake,.30+.56*Night);
             Glint=Mix(Glint,seasons.Edge,.44*seasons.Autumn+.3*seasons.Summer);
+            WaterColor = Mix(WaterColor, 0x0d1d30, Cloud * .49);
             Strength = Night * (.15 + .85 * moon) + (1 - Night) * (1 + .42 * warm);
         }
 
@@ -153,6 +154,13 @@ namespace Sakura.Rendering
                     }
                     double clouds = vapor[k];
                     col = Mix(col, Mix(0x433765, 0xffdbad, Math.Max(day, Smooth(0, 613, y))), clouds * (1 - Night) * .46);
+                    if (Cloud > 0)
+                    {
+                        double billow = .54 * clouds + .46 * Smooth(-.42,.51,Noise(i*.043,j*.13));
+                        int veil = Mix(0x0d1428,0x537a99,(.32 + .68 * billow) *
+                            (.44 + .56 * day) * Smooth(-190,530,y));
+                        col = Mix(col, veil, Cloud * (.52 + .47 * billow));
+                    }
                     double vignette = (.42 + .58 * Smooth(-60, 650, x)) * (1 - .60 * Smooth(1000, 2530, x));
                     field[k]=Rgb.Color(col,vignette * (.91 + .09 * Smooth(0, 310, y)));
                 }
@@ -253,7 +261,7 @@ namespace Sakura.Rendering
                 {
                     int x = (int)(World.Width * Hash(n * 21)), y = (int)(850 * Hash(n * 13 + 1));
                     if (y / scale + 12 < firstRow || y / scale - 12 >= endRow) continue;
-                    double s = Hash(n * 15 + 3), b = Night * (.13 + .73 * s * s) * Smooth(0, 530, x);
+                    double s = Hash(n * 15 + 3), b = Night * (1 - Cloud) * (.13 + .73 * s * s) * Smooth(0, 530, x);
                     int k = (y / scale - firstRow) * width + x / scale;
                     int ink = n % 8 == 0 ? 0xffcebe : 0xc0eaff;
                     if ((uint)k < (uint)target.Length)
@@ -282,7 +290,7 @@ namespace Sakura.Rendering
             double r = lunar ? 141 : 131 - 34 * day;
             double cx = lunar ? MoonX : sunX, cy = lunar ? MoonY : sunY;
             if (cy + 160 < firstRow * scale || cy - 160 > endRow * scale) return;
-            double visible = lunar ? Night : 1 - Night;
+            double visible = (lunar ? Night : 1 - Night) * (1 - .91 * Cloud);
             int edge = (int)Math.Ceiling(r + 2);
             int side = sky.Waxing != sky.Southern ? 1 : -1;
             double tilt = side * 2 * Math.Sqrt(moon * (1 - moon)), front = 2 * moon - 1;

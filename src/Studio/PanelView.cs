@@ -23,7 +23,9 @@ namespace Sakura.Studio
         public string UpdateLabel = Ui.Check;
         public bool UpdateAvailable;
         public Action<string> Chosen;
-        public const int LanguagesPage = 5, DisplaysPage = 6, SeasonsPage = 7;
+        public const int LanguagesPage = 5, DisplaysPage = 6, SeasonsPage = 7, WeatherPage = 8;
+        public bool Finding, Fetching;
+        public string LocationError;
         public int Display { get; private set; }
         Bounds[] screens;
         int[] order, edges;
@@ -123,7 +125,7 @@ namespace Sakura.Studio
             var button = buttons[index++];
             button.IsEnabled=enabled;
             AutomationProperties.SetName(button,name);
-            if (button.IsKeyboardFocused)
+            if (button.IsKeyboardFocused && id!="updates")
                 g.DrawRoundedRectangle(null,new Pen(Art.Ink(White),1.6),new Rect(x-3,y-3,w+6,h+6),12,12);
             return enabled && (over == id || button.IsKeyboardFocused);
         }
@@ -404,6 +406,61 @@ namespace Sakura.Studio
         }
 
         static readonly uint[] Accents={0xffdaaa,Pink,0x78e6ac,0xff9f59,0x9cd3ff};
+        static readonly uint[] SkyColors={0xffce94,0x8cf0c2,0xb0defd,0x75baff,0xc3aaff};
+        void Climate()
+        {
+            g.DrawRectangle(Art.Ink(Dark),null,new Rect(0,0,900,560));
+            g.DrawImage(Landscape,new Rect(-48,0,996,560));
+            var fog=new LinearGradientBrush(Art.ColorOf(Dark),Art.ColorOf(Dark,0),0);
+            fog.GradientStops.Add(new GradientStop(Art.ColorOf(Dark,.97),.32));
+            fog.GradientStops.Add(new GradientStop(Art.ColorOf(Dark,.12),.72));
+            g.DrawRectangle(fog,null,new Rect(0,0,900,560));
+            bool back=Hit("return",Ui.Back,43,25,116,40);
+            Arrow(64,45,-1,back?Pink:Mist);
+            Label(Ui.Back,84,44,14,back?Pink:Mist);
+            Title(Ui.Weather,57,111,39);
+            for (int i=0;i<5;i++)
+            {
+                int y=164+i*67;
+                bool selected=i==(int)Options.Weather;
+                string name=Ui.WeatherName(i);
+                bool hot=Hit("weather-"+i,name,60,y,276,54);
+                uint color=SkyColors[i];
+                var rect=new Rect(60,y,276,54);
+                g.DrawRoundedRectangle(Art.Ink(0x101628,.92),null,rect,12,12);
+                g.DrawRoundedRectangle(Art.Ink(color,selected?.14:hot?.08:0),
+                    new Pen(Art.Ink(selected?color:Mist,selected?.78:hot?.6:.17),1),rect,12,12);
+                Art.Glow(g,84,y+27,15,15,color,.27);
+                g.DrawEllipse(Art.Ink(color),null,new Point(84,y+27),4,4);
+                Label(name,104,y+26,16,selected?color:White,true);
+                if (!selected) continue;
+                Art.Line(g,300,y+27,304,y+31,color,1,1.8);
+                Art.Line(g,304,y+31,314,y+21,color,1,1.8);
+            }
+            var card=new Rect(379,277,471,209);
+            g.DrawRoundedRectangle(Art.Ink(0x0b1020,.94),new Pen(Art.Ink(Mist,.26),1),card,16,16);
+            string place=Options.Region==null ? "São Paulo · BR" : Ui.Device;
+            Label(place,404,308,18,White,true);
+            string status=LocationError;
+            if (status==null && Options.Weather==WeatherMode.Live)
+            {
+                var sample=Options.Current;
+                status=sample==null ? (Fetching ? Ui.Checking : Ui.Unavailable) :
+                    string.Format("{0:HH:mm}   ·   {1:0.#} mm/h   ·   {2:0} km/h",sample.Utc.ToLocalTime(),
+                        sample.Millimeters,sample.Speed);
+            }
+            if (status==null) status=Ui.WeatherName((int)Options.Weather)+"   ·   Offline";
+            Art.Text(g,status,404,336,13,LocationError==null?0xa1d9ffu:Pink,"Segoe UI",false,false,1,416);
+            Art.Text(g,Ui.Privacy,404,367,13,Mist,"Segoe UI",false,false,1,419);
+            Art.Text(g,Ui.PrivacyLive,404,388,13,Mist,"Segoe UI",false,false,1,419);
+            Segment("locate",Finding?Ui.Checking:Ui.Locate,404,424,273,Options.Region!=null);
+            Segment("reset-place","São Paulo",688,424,137,Options.Region==null);
+            bool source=Hit("open-meteo","Open-Meteo",399,492,152,35);
+            Label("Open-Meteo  ↗",405,509,13,source?Pink:Mist,true);
+            bool licence=Hit("data-license","CC BY 4.0",676,492,158,35);
+            Label("CC BY 4.0  ↗",735,509,13,licence?Pink:Mist);
+        }
+
         void Seasons()
         {
             g.DrawRectangle(Art.Ink(Dark),null,new Rect(0,0,900,560));
@@ -430,11 +487,22 @@ namespace Sakura.Studio
                 Art.Glow(g,84,y+24,15,15,color,.26);
                 g.DrawEllipse(Art.Ink(color),null,new Point(84,y+24),4,4);
                 Label(text,104,y+23,16,selected?color:White,true);
-                if (i==0) Art.Text(g,Ui.Calendar,104,y+44,12,Mist,"Segoe UI",false,false,1,234);
+                if (i==0) Art.Text(g,Options.Region==null ? Ui.Calendar : Ui.LocalCalendar,104,y+44,12,Mist,"Segoe UI",false,false,1,234);
                 if (!selected) continue;
                 Art.Line(g,320,y+24,324,y+28,color,1,1.8);
                 Art.Line(g,324,y+28,334,y+18,color,1,1.8);
             }
+        }
+
+        void SceneLink(string id,string name,uint accent,int y)
+        {
+            bool hot=Hit(id,name,39,y,276,44);
+            g.DrawRoundedRectangle(Art.Ink(0x121627,.89),new Pen(Art.Ink(hot?Pink:Mist,hot?.8:.28),1),
+                new Rect(39,y,276,44),11,11);
+            g.DrawEllipse(Art.Ink(accent),null,new Point(60,y+22),4,4);
+            Art.Text(g,name,76,y+21,14,White,"Segoe UI",true,false,1,199);
+            Art.Line(g,289,y+17,294,y+22,Pink,1,1.5);
+            Art.Line(g,294,y+22,289,y+27,Pink,1,1.5);
         }
 
         void Settings()
@@ -445,27 +513,23 @@ namespace Sakura.Studio
             var fade = new LinearGradientBrush(Art.ColorOf(Dark,0),Art.ColorOf(Dark,.99),90);
             g.DrawRectangle(fade,null,new Rect(0,230,357,330));
             g.Pop();
-            Art.Logo(g,63,259,61);
-            Title("Sakura",35,322,43);
-            Label(Demo ? Ui.Local : Active && !Frozen ? Ui.Active : Ui.Paused,39,365,15,Mist);
-            string season=Ui.Seasons+"  ·  "+Ui.SeasonName((int)Options.Season);
-            bool picking=Hit("seasons",season,39,402,276,44);
-            g.DrawRoundedRectangle(Art.Ink(0x121627,.89),new Pen(Art.Ink(picking?Pink:Mist,picking?.8:.28),1),
-                new Rect(39,402,276,44),11,11);
-            g.DrawEllipse(Art.Ink(Accents[(int)Options.Season]),null,new Point(60,424),4,4);
-            Art.Text(g,season,76,423,14,White,"Segoe UI",true,false,1,199);
-            Art.Line(g,289,419,294,424,Pink,1,1.5);
-            Art.Line(g,294,424,289,429,Pink,1,1.5);
+            Art.Logo(g,63,215,61);
+            Title("Sakura",35,277,43);
+            Label(Demo ? Ui.Local : Active && !Frozen ? Ui.Active : Ui.Paused,39,318,15,Mist);
+            SceneLink("seasons",Ui.Seasons+"  ·  "+Ui.SeasonName((int)Options.Season),Accents[(int)Options.Season],350);
+            SceneLink("weather",Ui.Weather+"  ·  "+Ui.WeatherName((int)Options.Weather),SkyColors[(int)Options.Weather],404);
             Play(35,474);
             Art.Text(g,Ui.Scene,404,57,33,White,"Georgia",false,false,1,224);
             LanguageButton(642,37);
             if (Installed && !Demo)
             {
                 string status="v"+Install.Version+"   ·   "+UpdateLabel;
-                bool hot=Hit("updates",status,29,22,298,38);
-                g.DrawRoundedRectangle(Art.Ink(Dark,hot?.94:.78),null,new Rect(29,22,268,38),10,10);
+                const int badgeWidth=286;
+                bool hot=Hit("updates",status,29,22,badgeWidth,38);
+                g.DrawRoundedRectangle(Art.Ink(Dark,hot?.94:.78),hot?new Pen(Art.Ink(Pink,.9),1.2):null,
+                    new Rect(29,22,badgeWidth,38),10,10);
                 g.DrawEllipse(Art.Ink(UpdateAvailable||hot?Pink:Mist),null,new Point(46,41),3,3);
-                Art.Text(g,status,58,40,13,hot||UpdateAvailable?Pink:White,"Segoe UI",true,false,1,228);
+                Art.Text(g,status,58,40,13,hot||UpdateAvailable?Pink:White,"Segoe UI",true,false,1,badgeWidth-40);
             }
             Monitor(407,99,440);
             Quality(407,157,440);
@@ -512,6 +576,7 @@ namespace Sakura.Studio
             if (Page==DisplaysPage) DisplayPicker();
             else if (Page==LanguagesPage) Languages();
             else if (Page==SeasonsPage) Seasons();
+            else if (Page==WeatherPage) Climate();
             else if (Page==4)
             {
                 Cover();

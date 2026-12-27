@@ -16,6 +16,8 @@ namespace Sakura.Windows
         static readonly string directory = AppDomain.CurrentDomain.BaseDirectory;
         static Preferences settings;
         static EventWaitHandle changed;
+        static readonly WeatherFeed forecast = new WeatherFeed();
+        static DateTime weatherCheck;
         static long impactTicks;
         static Tray tray;
         [DllImport("dwmapi.dll")]
@@ -161,6 +163,7 @@ namespace Sakura.Windows
             {
                 renderer.SetTime(overrideUtc ?? DateTime.UtcNow, true);
                 renderer.Configure(world);
+                world.Weather.Settle(settings.Forecast);
                 arrival.Advance((DateTime.UtcNow.Ticks - impactTicks) / (double)TimeSpan.TicksPerSecond);
                 arrival = null;
             }
@@ -272,7 +275,9 @@ namespace Sakura.Windows
             bool layout = displaysChanged || settings.Mode != next.Mode ||
                 settings.X != next.X || settings.Y != next.Y;
             bool quality = settings.Eco != next.Eco;
-            bool lighting = settings.Night != next.Night || settings.Season != next.Season;
+            bool lighting = settings.Night != next.Night || settings.Season != next.Season ||
+                settings.Weather != next.Weather || settings.Latitude != next.Latitude || settings.Longitude != next.Longitude;
+            weatherCheck = DateTime.MinValue;
             settings = next;
             displaysChanged = false;
             Ui.LanguageTag = settings.Language;
@@ -315,6 +320,17 @@ namespace Sakura.Windows
 
         static bool Render(double elapsed)
         {
+            var now = DateTime.UtcNow;
+            if (!testing && now >= weatherCheck)
+            {
+                Report report = forecast.Poll(settings, now);
+                if (report != settings.Current)
+                {
+                    settings.Current = report;
+                    refresh = true;
+                }
+                weatherCheck = now.AddSeconds(1);
+            }
             bool submitted = false;
             try
             {

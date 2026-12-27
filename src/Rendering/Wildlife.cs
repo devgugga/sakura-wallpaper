@@ -10,6 +10,9 @@ namespace Sakura.Rendering
 
         public void Configure(World world)
         {
+            world.Weather.Target = Options.Forecast;
+            world.Weather.Reduced = Options.Reduced;
+            world.Life.Night = painter.Night;
             world.Life.Configure(seasons.Spring, seasons.Summer, seasons.Autumn, seasons.Winter,
                 stretch, Options.Petals, Options.Touch);
         }
@@ -36,6 +39,7 @@ namespace Sakura.Rendering
         internal void Branches(World state)
         {
             var life = state.Life;
+            StormLight(state);
             double bloom = seasons.Spring, frost = Options.Petals ? seasons.Winter : 0;
             if (bloom > .01 || frost > .01)
                 for (int i = 0; i < life.Buds.Length; i++)
@@ -70,17 +74,17 @@ namespace Sakura.Rendering
                 }
             if (bloom > .01)
                 for (int i = 0; i < life.Butterflies.Length; i++)
-                    Butterfly(life.Butterflies[i], state.Time, i);
+                    Butterfly(life.Butterflies[i], state.Time, i, 1 - state.Weather.Shelter);
             if (Options.Petals && seasons.Autumn > .01)
                 foreach (var leaf in life.Bank)
                     if (leaf.Life > 0) Leaf(leaf, 1788 + leaf.X / stretch, seasons.Autumn, false);
         }
 
-        void Butterfly(Insect b, double time, int i)
+        void Butterfly(Insect b, double time, int i, double activity)
         {
             double phase = i + time * (b.Perched ? 3 : 18 + i * .5);
             double wing = .69 + .33 * Math.Sin(phase);
-            double light = seasons.Spring * (b.Perched ? .73 : 1);
+            double light = activity * seasons.Spring * (b.Perched ? .73 : 1);
             int color = i % 3 == 0 ? 0x7afcff : i % 3 == 1 ? 0xff9b65 : 0xffc1ed;
             int x = (int)b.X, y = (int)b.Y - 11;
             for (int s = -1; s <= 1; s += 2)
@@ -105,12 +109,12 @@ namespace Sakura.Rendering
             var life = world.Life;
             if (seasons.Summer > .01)
             {
-                for (int i = 0; i < life.School.Length; i++) Fish(life.School[i], i);
+                for (int i = 0; i < life.School.Length; i++) Fish(life.School[i], i, 1 - .75 * world.Weather.Rain);
                 for (int i = 0; i < life.Dragonflies.Length; i++)
                 {
                     Insect d = life.Dragonflies[i];
                     int dir = d.Site % 398 < 199 ? -1 : 1;
-                    double light = seasons.Summer;
+                    double light = seasons.Summer * (1 - world.Weather.Shelter);
                     double flap = 9 + 6 * Math.Sin(world.Time * 29 + i);
                     for (int j = 0; j < 7; j++)
                         Spark((int)(d.X - dir * 4 * j / stretch), (int)d.Y + j / 3, 0x48ffda, light, 8 - j / 2);
@@ -170,12 +174,12 @@ namespace Sakura.Rendering
 
         // A travelling bend increases towards the fork of the tail. Project
         // the swim plane at half height to match the foreshortened water.
-        void Fish(Koi koi, int index)
+        void Fish(Koi koi, int index, double visibility)
         {
             double heading = koi.Heading;
             double cs = Math.Cos(heading), sn = Math.Sin(heading);
             double size = 1 + .14 * (index % 4);
-            double light = seasons.Summer * (.65 + .11 * Math.Sin(koi.Beat * .36));
+            double light = visibility * seasons.Summer * (.65 + .11 * Math.Sin(koi.Beat * .36));
             for (int j = 0; j < 16; j++)
             {
                 double u = j / 15.0, along = (24 - 91 * u) * size;

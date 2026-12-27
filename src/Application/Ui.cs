@@ -432,6 +432,56 @@ namespace Sakura.Application
             "Zum Start",
             "最初に戻る",
             "返回首页"); } }
+        public static string Weather { get { return Pick(
+            "Weather","Clima","Clima","Météo",
+            "Wetter","天気","天气"); } }
+        public static string Device { get { return Pick(
+            "Device location","Localização do PC","Ubicación del PC","Position du PC",
+            "Gerätestandort","現在地","设备位置"); } }
+        public static string Locate { get { return Pick(
+            "Use Windows location","Usar localização do Windows","Usar ubicación de Windows","Utiliser la position Windows",
+            "Windows-Standort nutzen","Windows の位置情報を使う","使用 Windows 定位"); } }
+        public static string LocationUnavailable { get { return Pick(
+            "Location unavailable. Check Windows location settings.","Localização indisponível. Confira a localização no Windows.","Ubicación no disponible. Revisa los ajustes de Windows.","Position indisponible. Vérifiez vos paramètres Windows.",
+            "Standort fehlt. Windows-Einstellungen prüfen.","Windows の位置情報の設定をご確認ください。","位置不可用。请检查 Windows 定位设置。"); } }
+        public static string Privacy { get { return Pick(
+            "Stores an approximate area (0.1°) for sun and seasons.","Salva a região aproximada (0,1°) para o sol e as estações.","Guarda la zona (0,1°) para el sol y las estaciones.","Zone arrondie (0,1°) pour le soleil et les saisons.",
+            "Region (0,1°) für Sonne und Jahreszeiten speichern.","太陽と季節のために、およその位置（0.1°）を保存します。","保存大致区域（0.1°），用于太阳和季节。"); } }
+        public static string PrivacyLive { get { return Pick(
+            "Only Live sends this area to Open-Meteo every 15 min.","Só o modo Ao vivo envia a região ao Open-Meteo a cada 15 min.","Solo En vivo envía la zona a Open-Meteo cada 15 min.","Seul le direct envoie la zone à Open-Meteo toutes les 15 min.",
+            "Nur Live sendet die Region alle 15 Min. an Open-Meteo.","ライブ時のみ、15 分ごとに地域を Open-Meteo に送信します。","仅实时模式每 15 分钟向 Open-Meteo 发送区域。"); } }
+        public static string Unavailable { get { return Pick(
+            "No recent data · Offline","Sem dados recentes · Offline","Sin datos recientes · Sin conexión","Données indisponibles · Hors ligne",
+            "Keine aktuellen Daten · Offline","最新データなし · オフライン","暂无最新数据 · 离线"); } }
+        public static string LocalCalendar { get { return Pick(
+            "Follows your hemisphere","Segue o seu hemisfério","Según tu hemisferio","Selon votre hémisphère",
+            "Für deine Hemisphäre","現在の半球に合わせる","跟随所在半球"); } }
+        public static string ClearSky { get { return Pick(
+            "Clear","Céu limpo","Despejado","Ciel dégagé",
+            "Klar","晴れ","晴天"); } }
+        public static string LiveSky { get { return Pick(
+            "Live","Ao vivo","En vivo","En direct",
+            "Live","ライブ","实时"); } }
+        public static string Drizzle { get { return Pick(
+            "Drizzle","Garoa","Llovizna","Bruine",
+            "Nieselregen","霧雨","毛毛雨"); } }
+        public static string Rain { get { return Pick(
+            "Rain","Chuva","Lluvia","Pluie",
+            "Regen","雨","下雨"); } }
+        public static string Storm { get { return Pick(
+            "Thunderstorm","Tempestade","Tormenta","Orage",
+            "Gewitter","雷雨","雷暴"); } }
+        public static string WeatherName(int index)
+        {
+            switch (index)
+            {
+                case 1: return LiveSky;
+                case 2: return Drizzle;
+                case 3: return Rain;
+                case 4: return Storm;
+                default: return ClearSky;
+            }
+        }
         public static string Seasons { get { return Pick(
             "Seasons","Estações","Estaciones","Saisons","Jahreszeiten","季節","季节"); } }
         public static string Calendar { get { return Pick(

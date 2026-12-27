@@ -48,6 +48,17 @@ namespace Sakura.Studio
                     notice.Close();
                     image.Save(Path.Combine(Program.Root,"ui-update.png"),System.Drawing.Imaging.ImageFormat.Png);
                 }
+                Ui.LanguageTag="pt-BR";
+                using (var notice=new Notice.Card("Sakura v"+Install.Version,Ui.Confirm,Ui.UpdateAction))
+                using (var image=new System.Drawing.Bitmap(notice.Width,notice.Height))
+                {
+                    notice.Opacity=0;
+                    notice.Show();
+                    notice.DrawToBitmap(image,notice.ClientRectangle);
+                    notice.Close();
+                    image.Save(Path.Combine(Program.Root,"ui-update-pt.png"),System.Drawing.Imaging.ImageFormat.Png);
+                }
+                Ui.LanguageTag="en";
                 p.Frozen=true;
                 p.LayoutControls();
                 Save("ui-paused",900,560,p.Draw);
@@ -72,7 +83,7 @@ namespace Sakura.Studio
                 {
                     Ui.LanguageTag=tag;
                     p.UpdateLabel=Ui.Check;
-                    foreach (int page in new[]{0,1,2,3,PanelView.LanguagesPage,PanelView.DisplaysPage,PanelView.SeasonsPage})
+                    foreach (int page in new[]{0,1,2,3,PanelView.LanguagesPage,PanelView.DisplaysPage,PanelView.SeasonsPage,PanelView.WeatherPage})
                     {
                         p.Page=page;
                         p.LayoutControls();
@@ -142,6 +153,36 @@ namespace Sakura.Studio
                     app.Frame(Domain.World.StepSeconds);
                     Buffer.BlockCopy(scene.Pixels, 0, bytes, 0, bytes.Length);
                     output.Write(bytes, 0, bytes.Length);
+                }
+            }
+        }
+
+        public static void Weather()
+        {
+            var art = new Rendering.Landscape(Path.Combine(Program.Root,"Sakura.bin"),false);
+            var scene = new Rendering.CpuRenderer(art,Arrival.Seed);
+            var output = Console.OpenStandardOutput();
+            var bytes = new byte[art.Width*art.Height*4];
+            foreach (Season season in new[]{ Season.Autumn, Season.Summer })
+            {
+                scene.Options.Season = season;
+                scene.Options.Weather = WeatherMode.Clear;
+                scene.SetTime(Program.Moonlight,true);
+                var world = new Arrival(art.Anchors).World;
+                scene.Configure(world);
+                for (int i=0; i<112; i++) world.Step();
+                for (int f=0; f<330; f++)
+                {
+                    if (f==76 || f==235)
+                    {
+                        scene.Options.Weather = f==76 ? WeatherMode.Storm : WeatherMode.Drizzle;
+                        scene.SetTime(Program.Moonlight,true);
+                        scene.Configure(world);
+                    }
+                    world.Step();
+                    scene.Draw(world);
+                    Buffer.BlockCopy(scene.Pixels,0,bytes,0,bytes.Length);
+                    output.Write(bytes,0,bytes.Length);
                 }
             }
         }

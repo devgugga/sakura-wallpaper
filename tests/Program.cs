@@ -235,6 +235,67 @@ namespace Sakura.Tests
             Console.WriteLine("Seasonal memory, perching, drift, school, touch and frost passed.");
         }
 
+        static void WeatherCycle(Landscape art)
+        {
+            var scene = new CpuRenderer(art,Seed);
+            scene.Options.Season=Season.Autumn;
+            var midnight=new DateTime(2026,12,24,1,28,0,DateTimeKind.Utc);
+            scene.SetTime(midnight,true);
+            var world=new World(art.Anchors, Seed);
+            scene.Configure(world);
+            for (int i=0; i<220; i++) world.Step();
+            Require(world.Life.Strikes==1 && world.Weather.Count==0, "Autumn fishing or offline default failed.");
+            scene.Draw(world);
+            int feathers=0;
+            for(int row=975/art.Scale; row<1030/art.Scale; row++)
+                for(int x=1250/art.Scale; x<1325/art.Scale; x++)
+                    if ((scene.Pixels[row*art.Width+x] & 255)>150) feathers++;
+            Require(feathers>15,"The shoreline obscured the night heron.");
+            scene.Options.Weather=WeatherMode.Storm;
+            scene.Configure(world);
+            bool fork=false;
+            for (int i=0; i<240; i++)
+            {
+                world.Step();
+                fork |= world.Weather.Flash>0;
+            }
+            Require(world.Life.Fishing==0 && fork && world.Weather.Impacts>2000, "Storm did not reach shore.");
+            Require(world.Weather.Shelter==1 && world.Weather.Wetness>.6 && world.Weather.Count<=920, "Rain budget.");
+            scene.Options.Weather=WeatherMode.Clear;
+            scene.Configure(world);
+            for(int i=0; i<480; i++) world.Step();
+            Require(world.Weather.Count==0 && world.Weather.Wetness>.1 && world.Life.Fishing==1, "Lost rain memory.");
+            scene.Options.Reduced=true;
+            scene.Options.Weather=WeatherMode.Storm;
+            scene.Configure(world);
+            for(int i=0; i<200; i++)
+            {
+                world.Step();
+                Require(world.Weather.Flash==0,"Reduced motion lightning.");
+            }
+            Console.WriteLine("Heron, rainfall, shelter, lightning and runoff passed.");
+        }
+
+        static void WeatherInput()
+        {
+            const string json=@"{""current"":{""time"":1798375500,""interval"":900,""weather_code"":95,
+                ""precipitation"":1.5,""cloud_cover"":92,""wind_speed_10m"":36,
+                ""wind_direction_10m"":90,""wind_gusts_10m"":64}}";
+            using (var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)))
+            {
+                var result=WeatherFeed.Parse(input);
+                Require(result.Fresh(result.Utc.AddMinutes(18)) && !result.Fresh(result.Utc.AddHours(2)) &&
+                    result.Millimeters==6 && result.Conditions.Thunder && result.Conditions.Wind<0,"Forecast conversion.");
+            }
+            bool rejected=false;
+            using (var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json.Replace("92","192"))))
+                try { WeatherFeed.Parse(input); }
+                catch (InvalidDataException) { rejected=true; }
+            Require(rejected,"Invalid cloud cover accepted.");
+            var feed=new WeatherFeed();
+            Require(feed.Poll(new Preferences(),DateTime.UtcNow)==null && !feed.Loading, "Unrequested network call.");
+        }
+
         static void Stress(Landscape art)
         {
             var state = new World(art.Anchors, Seed);
@@ -248,6 +309,7 @@ namespace Sakura.Tests
                 if (i % 4500 == 0)
                 {
                     raster.Options.Season = (Season)(1 + i / 4500);
+                    raster.Options.Weather = i==4500 || i==9000 ? WeatherMode.Storm : WeatherMode.Clear;
                     raster.SetTime(DateTime.UtcNow, true);
                     raster.Configure(state);
                 }
@@ -323,9 +385,9 @@ namespace Sakura.Tests
                 Require(Preferences.Load(dir).Mode==DisplayMode.Single, "Unexpected layout default.");
                 foreach (DisplayMode mode in Enum.GetValues(typeof(DisplayMode)))
                 {
-                    new Preferences { Mode=mode, Season=Season.Winter, X=-1920, Y=772, Language="fr" }.Save(dir);
+                    new Preferences { Mode=mode, Season=Season.Winter, Weather=WeatherMode.Rain, Region=new WeatherRegion(-23.5532, -46.6325), X=-1920, Y=772, Language="fr" }.Save(dir);
                     var saved = Preferences.Load(dir);
-                    Require(saved.Mode==mode && saved.Season==Season.Winter && saved.X==-1920 && saved.Y==772 && saved.Language=="fr",
+                    Require(saved.Region.North==-236 && saved.Region.East==-466 && saved.Weather==WeatherMode.Rain && saved.Mode==mode && saved.Season==Season.Winter && saved.X==-1920 && saved.Y==772 && saved.Language=="fr",
                         "Display preferences lost.");
                 }
                 string ini=Path.Combine(dir,"Sakura.ini");
@@ -349,7 +411,8 @@ namespace Sakura.Tests
                     Require(blocked && Preferences.Load(dir).Fps==15 && Directory.GetFiles(dir).Length==1,
                         "Failed save changed settings or leaked temporary files.");
                 }
-                File.WriteAllText(ini,"mode=999\nseason=999");
+                File.WriteAllText(ini,"mode=999\nseason=999\nweather=999\nregion=40,1881");
+                Require(Preferences.Load(dir).Region==null && Preferences.Load(dir).Weather==WeatherMode.Clear,"Invalid weather settings.");
                 Require(Preferences.Load(dir).Season==Season.Auto,"Invalid season accepted.");
                 Require(Preferences.Load(dir).Mode==DisplayMode.Single, "Invalid layout accepted.");
             }
@@ -418,13 +481,15 @@ namespace Sakura.Tests
                         Require(world.GlintTime>=0, "No qualifying impact.");
                         for (int i=0; i<45; i++) world.Step();
                     }
-                    cpu.Options.Season=gpu.Options.Season=hour==7.9 ? Season.Spring :
+                    cpu.Options.Season=gpu.Options.Season=hour==1 ? Season.Autumn : hour==7.9 ? Season.Spring :
                         hour==15 ? Season.Autumn : hour==21 ? Season.Winter :
                         hour==22.2 ? Season.Summer : Season.Auto;
+                    cpu.Options.Weather=gpu.Options.Weather=hour==15 ? WeatherMode.Drizzle :
+                        hour==22.2 || hour==21 ? WeatherMode.Storm : WeatherMode.Clear;
                     cpu.SetTime(date.AddHours(hour), true);
                     gpu.SetTime(date.AddHours(hour), true);
                     cpu.Configure(world);
-                    for (int i = 0; i < 45; i++) world.Step();
+                    for (int i = 0; i < (hour==22.2 || hour==1 ? 107 : 45); i++) world.Step();
                     cpu.Draw(world);
                     gpu.Draw(world);
                     int[] actual = gpu.ReadBack();
@@ -482,7 +547,7 @@ namespace Sakura.Tests
             {
                 Ui.LanguageTag=tag;
                 for (int i=0; i<=4; i++)
-                    Require(!string.IsNullOrWhiteSpace(Ui.SeasonName(i)), "Season name missing.");
+                    Require(!string.IsNullOrWhiteSpace(Ui.WeatherName(i)) && !string.IsNullOrWhiteSpace(Ui.SeasonName(i)), "Season name missing.");
                 foreach (var entry in typeof(Ui).GetProperties())
                     Require(!string.IsNullOrWhiteSpace((string)entry.GetValue(null,null)), "Translation missing.");
             }
@@ -553,6 +618,7 @@ namespace Sakura.Tests
                 FirstFrameGate();
                 Astronomy();
                 Locality();
+                WeatherInput();
                 SurfaceEdges();
                 foreach (bool eco in new bool[]
                 {
@@ -566,6 +632,7 @@ namespace Sakura.Tests
                     Integration(art);
                     Year(art);
                     EcosystemMemory(art);
+                    WeatherCycle(art);
                     ArrivalHandoff(art);
                     if (Array.IndexOf(args, "--gpu") >= 0)
                     {

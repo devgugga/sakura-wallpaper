@@ -46,21 +46,48 @@ namespace Sakura
             {
                 bool main=DialogResult==DialogResult.OK;
                 var g=e.Graphics;
+                g.Clear(Ink);
                 g.SmoothingMode=SmoothingMode.AntiAlias;
                 using (var edge=Round(new Rectangle(1,1,Width-3,Height-3),Height/2))
                 using (var brush=new SolidBrush(main ? (hover ? Color.MistyRose : Pink) :
                     (hover ? Color.FromArgb(48,55,77) : Color.FromArgb(29,36,55))))
                 {
                     g.FillPath(brush,edge);
-                    if (Focused && ShowFocusCues) g.DrawPath(Pens.White,edge);
+                    using (var rim = new Pen(Focused && ShowFocusCues ? White :
+                        main ? brush.Color : Color.FromArgb(62,71,92), Math.Max(1, Height / 48f)))
+                        g.DrawPath(rim, edge);
                 }
                 TextRenderer.DrawText(g,Text,Font,ClientRectangle,main?Ink:White,
                     TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
             }
         }
 
+        static Bitmap Flower()
+        {
+            var image = new Bitmap(840,840);
+            using (var g = Graphics.FromImage(image))
+            using (var small = new Font("Consolas",30,FontStyle.Bold,GraphicsUnit.Pixel))
+            using (var large = new Font("Consolas",36,FontStyle.Bold,GraphicsUnit.Pixel))
+            using (var format = new StringFormat { Alignment=StringAlignment.Center, LineAlignment=StringAlignment.Center })
+            {
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                BlossomMark.Draw((ch,x,y,points,color) =>
+                {
+                    using (var brush = new SolidBrush(Color.FromArgb(unchecked((int)(color | 0xff000000)))))
+                        g.DrawString(ch,points == 15 ? small : large,brush,420+(float)x*2,420+(float)y*2,format);
+                });
+            }
+            return image;
+        }
+
         internal sealed class Card : Form
         {
+            readonly Bitmap flower = Flower();
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) flower.Dispose();
+                base.Dispose(disposing);
+            }
             readonly float unit;
             readonly string message;
             readonly int textHeight;
@@ -92,7 +119,7 @@ namespace Sakura
             {
                 var button=new Choice { Text=label, DialogResult=result,
                     Bounds=new Rectangle(Px(x),Height-Px(76),Px(160),Px(48)),
-                    FlatStyle=FlatStyle.Flat, Cursor=Cursors.Hand };
+                    BackColor=Ink, FlatStyle=FlatStyle.Flat, Cursor=Cursors.Hand };
                 Controls.Add(button);
                 return button;
             }
@@ -104,15 +131,19 @@ namespace Sakura
                 using (var shape=Round(new Rectangle(1,1,Width-3,Height-3),Px(36)))
                 using (var rim=new Pen(Color.FromArgb(68,74,96),unit))
                     g.DrawPath(rim,shape);
-                using (var font=new Font("Consolas",Px(6),FontStyle.Bold,GraphicsUnit.Pixel))
-                using (var ink=new SolidBrush(Pink))
-                    for (int j=-8;j<=8;j++)
-                        for (int i=-8;i<=8;i++)
-                        {
-                            double x=i/8.0,y=j/8.0,r=Math.Sqrt(x*x+y*y);
-                            if (r<.67+.33*Math.Cos(5*Math.Atan2(x,-y)))
-                                g.DrawString("+*."[Math.Abs(i+j)%3].ToString(),font,ink,Px(49+3*i),Px(45+3*j));
-                        }
+                using (var glow = new GraphicsPath())
+                {
+                    glow.AddEllipse(-Px(82),-Px(60),Px(292),Px(224));
+                    using (var brush = new PathGradientBrush(glow))
+                    {
+                        brush.CenterColor = Color.FromArgb(28, 230, 77, 143);
+                        brush.SurroundColors = new[] { Color.Transparent };
+                        g.FillPath(brush,glow);
+                    }
+                }
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(flower, new Rectangle(Px(30),Px(24),Px(48),Px(48)));
                 using (var title=new Font("Georgia",Px(24),GraphicsUnit.Pixel))
                     TextRenderer.DrawText(g,Text,title,new Rectangle(Px(88),Px(23),Px(402),Px(50)),White,
                         TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);

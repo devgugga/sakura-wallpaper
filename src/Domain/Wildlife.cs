@@ -81,11 +81,12 @@ namespace Sakura.Domain
 
         void Swim()
         {
-            for (int i = 0; i < Dragonflies.Length; i++) Dart(i);
+            if (world.Weather.Shelter < 1)
+                for (int i = 0; i < Dragonflies.Length; i++) Dart(i);
             // Steering combines a moving destination, cohesion and short-range
             // separation. Only one small wake is injected per fixed tick.
             double goalX = 1250 + 838 * Math.Sin(world.Time * .094);
-            double goalY = 1240 + 94 * Math.Cos(world.Time * .32);
+            double goalY = 1240 + 94 * Math.Cos(world.Time * .32) + 50 * world.Weather.Rain;
             for (int i = 0; i < School.Length; i++)
             {
                 Koi fish = School[i];
@@ -127,7 +128,7 @@ namespace Sakura.Domain
                 fish.Heading += Math.Max(-.095, Math.Min(.095, turn * .19));
                 fish.Beat += Dt * (3.7 + .045 * Math.Abs(fish.Vx));
                 School[i] = fish;
-                if (wake == i * 3)
+                if (wake == i * 3 && world.Weather.Rain < .58)
                     world.Lake.Disturb((int)fish.X, (int)fish.Y, (float)(summer * (.21 + flee)), true);
             }
             wake = (wake + 1) % (3 * School.Length);

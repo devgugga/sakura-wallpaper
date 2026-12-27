@@ -56,6 +56,15 @@ float4 SpritePS(Sprite s) : SV_Target
     }
 
     float4 shape = s.shape;
+    if (shape.z < 0)
+    {
+        int length = -slot;
+        int drift = offset.y * (int)shape.x;
+        int column = (int)((uint)abs(drift) / (uint)length);
+        if (offset.x != (drift < 0 ? -column : column)) discard;
+        uint power = (uint)((length + offset.y) * 127) / (uint)length;
+        return float4(floor(ink * power / 256) / 255, 0);
+    }
     if (shape.z == 0)
     {
         float radius = -slot;

@@ -182,6 +182,13 @@ namespace Sakura.Rendering
             Sprite(x, y, c, -radius);
         }
 
+        internal override void DrawRain(int x, int y, int length, int tilt, int ink)
+        {
+            int i = Sprite(x, y, ink, -length);
+            instances[i] = tilt;
+            instances[i + 2] = -length;
+        }
+
         internal override void DrawPetal(int x, int y, int r, double cs, double sn,
             double length, double thick, double alpha, bool pale)
         {
@@ -203,7 +210,7 @@ namespace Sakura.Rendering
             count = 0;
         }
 
-        void Lake(World state)
+        void PrepareLake(World state)
         {
             for (int j = 0; j < World.Height - Shore; j += (j < Ground - Shore ? scale : 2))
             {
@@ -227,11 +234,16 @@ namespace Sakura.Rendering
             scanlines[palette+2]=seasons.Petal;
             gpu.Stream(waves, state.Lake.Heights, state.Lake.Heights.Length);
             gpu.Stream(rows, scanlines, scanlines.Length);
+            // Grounded leaves also need the palette before the reflection pass.
+            gpu.Resource(5, rows);
+        }
+
+        void Lake()
+        {
             gpu.Target(strip.Target, Ground / scale - Shore / scale);
             gpu.Resource(2, scene);
             gpu.Resource(3, background);
             gpu.Resource(4, waves);
-            gpu.Resource(5, rows);
             gpu.Draw(screenVS, shorePS, 1, false);
             gpu.Target(gpu.Output, heightPixels);
             gpu.Resource(6, strip);
@@ -243,6 +255,7 @@ namespace Sakura.Rendering
 
         public override void Draw(World state)
         {
+            PrepareLake(state);
             gpu.CopyImage(scene, background);
             gpu.Target(scene.Target, heightPixels);
             if (Options.Stars && painter.Night > .01) Stars(state.Time);
@@ -255,7 +268,7 @@ namespace Sakura.Rendering
             }
             Branches(state);
             Flush();
-            Lake(state);
+            Lake();
             Petals(state);
             Flush();
         }

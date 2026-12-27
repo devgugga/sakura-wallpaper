@@ -51,7 +51,7 @@ namespace Sakura.Rendering
                 double age=t*(.56+.87*z);
                 int y=(int)((i*1031+age*(22+z*66))%1480)-20;
                 int x=(int)((i*1973+age*27+34*Math.Sin(age+i)+18*world.Wind*z)%2700)-70;
-                double power=seasons.Winter*(.14+.68*z*z)*Clamp(y/44.0)*Clamp((1400-y)/150.0);
+                double power=seasons.Winter*Clamp(1-world.Weather.Rain/.3)*(.14+.68*z*z)*Clamp(y/44.0)*Clamp((1400-y)/150.0);
                 Spark(x,y,0xbde4ff,power,2+(int)(z*7));
                 if (z>.93)
                     for(int k=0;k<6;k++)
@@ -118,7 +118,7 @@ namespace Sakura.Rendering
         void SummerLights(World state)
         {
             double t = state.Time;
-            double night=seasons.Summer*painter.Night;
+            double night=seasons.Summer*painter.Night*(1-state.Weather.Shelter);
             if (night<.01) return;
             // Low swarms move in arcs over the lake. Each light casts
             // a short, broken echo underneath its own flight path.

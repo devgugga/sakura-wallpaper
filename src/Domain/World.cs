@@ -13,6 +13,8 @@ namespace Sakura.Domain
         public const int Width = 2560, Height = 1440, Shore = 963, Ground = 1068;
         public const double StepSeconds = 1.0 / 30;
         public readonly Ecosystem Life;
+        public readonly Weather Weather;
+        double breeze = -.48;
         public readonly Surface Lake = new Surface();
         public Canopy Tree { get; private set; }
 
@@ -39,6 +41,7 @@ namespace Sakura.Domain
         public World(Blossom[] flowers, int seed)
         {
             Tree = new Canopy(flowers);
+            Weather = new Weather(seed);
             Life = new Ecosystem(this, seed);
             weather = new Random(seed);
             fall = new Random(seed ^ 0x1349);
@@ -72,10 +75,12 @@ namespace Sakura.Domain
                     goal *= 1.6;
             }
 
-            windVelocity += ((goal - Wind) * 1.9 - windVelocity * 2.1) * StepSeconds + .016 * (weather.NextDouble() - .5);
-            Wind += windVelocity * StepSeconds;
+            windVelocity += ((goal - breeze) * 1.9 - windVelocity * 2.1) * StepSeconds + .016 * (weather.NextDouble() - .5);
+            breeze += windVelocity * StepSeconds;
+            Weather.Step(this);
+            Wind = Math.Max(-2.4, Math.Min(2.4, breeze * (1 - .64 * Weather.Cloud) + Weather.Wind));
             Tree.Step(Time, Wind);
-            shower += StepSeconds * (1.9 + 9 * Wind * Wind + Math.Abs(windVelocity) * 8);
+            shower += StepSeconds * (1.9 + 9 * Math.Min(4, Wind * Wind) + Math.Abs(windVelocity) * 8);
             while (shower >= 1)
             {
                 Spawn(fall.Next(Tree.Flowers.Length), 0, fall);
@@ -123,7 +128,7 @@ namespace Sakura.Domain
             double air = Wind * 151 + 43 * Math.Sin(Time * 1.42 - p.Y * .008) + 21 * Math.Cos(.013 * p.X + .007 * p.Y - Time * .6);
             double liftForce = 22 * Math.Sin(p.Spin * 2) + 12 * Math.Sin(p.Roll);
             p.Vx += dt * ((air - p.Vx) * 1.13 + 58 * Math.Sin(p.Roll));
-            p.Vy += dt * (100 + liftForce - (.91 + .47 * Math.Abs(Math.Cos(p.Roll))) * p.Vy);
+            p.Vy += dt * (100 + 62 * Weather.Rain + liftForce - (.91 + .47 * Math.Abs(Math.Cos(p.Roll))) * p.Vy);
             Life.Swirl(ref p);
             p.Spin += dt * (1.6 + p.Vx * .008);
             p.Roll += dt * (2.2 + .3 * p.Size + .67 * Math.Cos(p.Spin));

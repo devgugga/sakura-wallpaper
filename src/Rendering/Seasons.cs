@@ -39,10 +39,9 @@ namespace Sakura.Rendering
             return Rgb.Mul(a,256-f)+Rgb.Mul(b,f);
         }
 
-        public static double Phase(DateTime utc,Season mode)
+        public static double Phase(DateTime local,Season mode)
         {
             if (mode!=Season.Auto) return (int)mode-1;
-            DateTime local=utc.AddHours(-3);
             double month=local.Month+(local.Day-1+local.Hour/24.0)/DateTime.DaysInMonth(local.Year,local.Month);
             return ((month+1.5)/3.0)%4;
         }

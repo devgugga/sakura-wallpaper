@@ -137,7 +137,7 @@ namespace Sakura.Domain
             float[] h = world.Lake.Heights;
             d.Lift = Math.Max(-5, Math.Min(5, h[k] * 5));
             double push = Influence(d.X, d.Y, 138);
-            double current = 10 * world.Wind + 6 * Math.Sin(d.Y * .032 + world.Time * .31);
+            double current = (10 + 7 * world.Weather.Rain) * world.Wind + 6 * Math.Sin(d.Y * .032 + world.Time * .31);
             d.Vx += .064 * (current - d.Vx) + (h[k-1] - h[k+1]) * 4 + push * (d.X - PointerX) * .17;
             d.Vy += .085 * (2 * Math.Sin(d.X * .021) - d.Vy) +
                 (h[k-Surface.Stride] - h[k+Surface.Stride]) * 2 + push * (d.Y - PointerY) * .09;
@@ -185,11 +185,12 @@ namespace Sakura.Domain
                     Buds[i] += Dt * spring * (.024 + .0023 * (i % 13));
                     if (Buds[i] >= 1) Buds[i] -= 1;
                 }
-                Snow[i] += Dt * (winter - Snow[i]) * (.032 + .007 * (i % 9));
+                Snow[i] += Dt * (winter * (1 - world.Weather.Rain) - Snow[i]) * (.032 + .007 * (i % 9));
             }
             for (int i = 0; i < Ice.Length; i++)
-                Ice[i] += Dt * (winter - Ice[i]) * (.017 + .004 * (i % 8));
-            if (spring > .01) Pollinate();
+                Ice[i] += Dt * (winter * (1 - world.Weather.Rain) - Ice[i]) * (.017 + .004 * (i % 8));
+            if (spring > .01 && world.Weather.Shelter < 1) Pollinate();
+            if (autumn > .01) FishAtDusk();
             if (summer > .01) Swim();
         }
     }

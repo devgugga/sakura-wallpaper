@@ -124,6 +124,15 @@ namespace Sakura.Rendering
             }
         }
 
+        internal override void DrawRain(int x, int y, int length, int tilt, int ink)
+        {
+            for (int j = -length; j <= length; j++)
+            {
+                int k = (y + j) * width + x + j * tilt / length;
+                Pixels[k] = Rgb.Add(Pixels[k], Rgb.Mul(ink, (length + j) * 127 / length));
+            }
+        }
+
         internal override void DrawPetal(int x, int y, int r, double cs, double sn,
             double length, double thick, double alpha, bool pale)
         {

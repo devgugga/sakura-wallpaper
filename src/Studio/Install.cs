@@ -9,7 +9,7 @@ namespace Sakura.Studio
 {
     static class Install
     {
-        public const string Version = "0.6.0";
+        public const string Version = "0.7.0";
         static readonly bool testing = Array.IndexOf(Environment.GetCommandLineArgs(),"--check") >= 0;
         static readonly string registration = testing ? @"Software\SakuraTest-"+Guid.NewGuid().ToString("N")
             : @"Software\Microsoft\Windows\CurrentVersion\Uninstall\devgugga.Sakura";
@@ -170,12 +170,28 @@ namespace Sakura.Studio
 
         // Keep the INI, startup choice and any unrelated files in place.
         // Only replace the manifest files and keep the old set until commit.
+        static bool CleanBackup(string path)
+        {
+            // Only called for the private backup created by this transaction,
+            // after the replacement and registration have both succeeded.
+            for (int attempt=0; attempt<5; attempt++)
+            {
+                try { Directory.Delete(path,true); return true; }
+                catch (DirectoryNotFoundException) { return true; }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                Thread.Sleep(60 * (attempt + 1));
+            }
+            return false;
+        }
+
         public static void Upgrade()
         {
             ValidateHome();
             bool active=OwnsWallpaper(Home);
             string stage=Home+"-new-"+Guid.NewGuid().ToString("N");
             string backup=Home+"-old-"+Guid.NewGuid().ToString("N");
+            bool committed=false;
             try
             {
                 Stage(Program.Root,stage);
@@ -203,7 +219,10 @@ namespace Sakura.Studio
                     if (active) Run(Home,"Sakura.exe","--apply");
                     throw;
                 }
-                Directory.Delete(backup,true);
+                // A scanner may still hold a mapped DLL. Cleanup must never
+                // report a failed upgrade or prevent restarting the wallpaper.
+                committed=true;
+                if (!CleanBackup(backup)) Trace.WriteLine("Sakura backup still in use.");
                 // Migrate only our own enabled v0.4 shortcut after a successful upgrade.
                 if (!testing && SignIn.ShortcutEnabled(Startup))
                 {
@@ -218,7 +237,7 @@ namespace Sakura.Studio
             finally
             {
                 if (Directory.Exists(stage)) Directory.Delete(stage,true);
-                if (Directory.Exists(backup) && Directory.GetFileSystemEntries(backup).Length==0)
+                if (!committed && Directory.Exists(backup) && Directory.GetFileSystemEntries(backup).Length==0)
                     Directory.Delete(backup);
             }
         }
@@ -272,6 +291,13 @@ namespace Sakura.Studio
                     catch (IOException) { blocked=true; }
                 if (!blocked || File.ReadAllText(Path.Combine(Home,"LICENSE"))!="previous" ||
                     !File.Exists(Path.Combine(Home,"Sakura.exe"))) throw new IOException("Rollback failed.");
+                string held=Path.Combine(testRoot,"locked-backup");
+                Directory.CreateDirectory(held);
+                string dll=Path.Combine(held,"Sakura.Application.dll");
+                File.Copy(Path.Combine(Home,"Sakura.Application.dll"),dll);
+                using (File.Open(dll,FileMode.Open,FileAccess.Read,FileShare.Read))
+                    if (CleanBackup(held)) throw new IOException("Locked backup was not retained.");
+                if (!CleanBackup(held)) throw new IOException("Released backup not removed.");
                 Upgrade();
                 if (File.ReadAllText(Path.Combine(Home,"LICENSE"))=="previous")
                     throw new IOException("Update did not replace the package.");
@@ -312,7 +338,18 @@ namespace Sakura.Studio
         {
             EventWaitHandle signal;
             if (!EventWaitHandle.TryOpenExisting(Preferences.Stop,out signal)) return;
+            int pid=WallpaperId(Home);
             using(signal) signal.Set();
+            if (pid!=0)
+            {
+                // The stop event can disappear before the process releases its DLLs.
+                try
+                {
+                    using (var child=Process.GetProcessById(pid))
+                        if (!child.WaitForExit(5000)) throw new IOException(Ui.Stopping);
+                }
+                catch (ArgumentException) { }
+            }
             for (int i=0;i<100;i++)
             {
                 Thread.Sleep(20);

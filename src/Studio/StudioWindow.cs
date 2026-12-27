@@ -140,6 +140,7 @@ namespace Sakura.Studio
                 heartbeat.Start();
                 if (panel.Setup && Install.Exists) { Existing(); return; }
                 CheckUpdates(false);
+                RefreshWeather();
                 if (testing) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async delegate {
                     Choose("languages"); Choose("lang-ja");
                     if (panel.Page!=0 || Ui.LanguageTag!="ja" || panel.Enter!=1 || box.Opacity!=1)
@@ -179,6 +180,7 @@ namespace Sakura.Studio
             Closed += delegate {
                 Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
                 heartbeat.Stop();
+                poll.Stop();
                 ReleaseGate();
             };
             Closing += delegate(object sender,System.ComponentModel.CancelEventArgs e)
@@ -191,6 +193,7 @@ namespace Sakura.Studio
                 }
             };
             heartbeat.Tick += Tick;
+            poll.Tick += delegate { RefreshWeather(); };
             KeyDown += delegate(object sender,KeyEventArgs e) {
                 if (panel.Error!=null)
                 {
@@ -335,8 +338,8 @@ namespace Sakura.Studio
             double stretch=panel.Stretch;
             if (stretch==1) return;
             // Prepare the thumbnail independently of the desktop renderer.
-            var options=new Preferences { Eco=true, Night=panel.Options.Night, Season=panel.Options.Season,
-                Stars=panel.Options.Stars, Petals=panel.Options.Petals, Fireflies=panel.Options.Fireflies };
+            var options=panel.Options.Copy();
+            options.Eco=true;
             DateTime time=pickerReturn==3 ? options.SkyTime(DateTime.UtcNow) : Program.Moonlight;
             try
             {
@@ -350,9 +353,81 @@ namespace Sakura.Studio
             catch (Exception e) { Trace.WriteLine(e); }
         }
 
+        readonly WeatherFeed weather = new WeatherFeed();
+        int locationRequest;
+        readonly DispatcherTimer poll = new DispatcherTimer { Interval=TimeSpan.FromSeconds(1) };
+
+        void RefreshWeather()
+        {
+            if (testing || panel.Demo) return;
+            var p = panel.Options;
+            var sample = weather.Poll(p, DateTime.UtcNow);
+            if (p.Current != sample)
+            {
+                p.Current = sample;
+                RefreshPicture();
+            }
+            panel.Fetching = weather.Loading;
+            panel.InvalidateVisual();
+            if (p.Weather == WeatherMode.Live) poll.Start(); else poll.Stop();
+        }
+
+        static WeatherRegion Locate()
+        {
+            // The watcher lives for one explicit request. Nothing outside this
+            // method sees the original fix, and denied access has no IP fallback.
+            using (var watcher = new System.Device.Location.GeoCoordinateWatcher())
+            {
+                if (!watcher.TryStart(false, TimeSpan.FromSeconds(12))) return null;
+                for (int i = 0; i < 30; i++)
+                {
+                    if (watcher.Permission == System.Device.Location.GeoPositionPermission.Denied) break;
+                    var position = watcher.Position;
+                    var fix = position.Location;
+                    if (fix != null && !fix.IsUnknown && position.Timestamp >= DateTimeOffset.UtcNow.AddHours(-1))
+                        return new WeatherRegion(fix.Latitude,fix.Longitude);
+                    System.Threading.Thread.Sleep(200);
+                }
+                return null;
+            }
+        }
+
+        async void UseLocation()
+        {
+            if (panel.Finding || testing) return;
+            int request = ++locationRequest;
+            panel.Finding = true;
+            panel.LocationError = null;
+            panel.InvalidateVisual();
+            WeatherRegion area = null;
+            try { area = await System.Threading.Tasks.Task.Run(() => Locate()); }
+            catch (Exception) { }
+            if (request != locationRequest || !IsLoaded) return;
+            panel.Finding = false;
+            if (area == null)
+            {
+                panel.LocationError = Ui.LocationUnavailable;
+                panel.InvalidateVisual();
+                return;
+            }
+            ApplyWeather(panel.Options.Weather, area);
+        }
+
+        void ApplyWeather(WeatherMode mode, WeatherRegion area)
+        {
+            var previous = panel.Options.Copy();
+            panel.LocationError = null;
+            panel.Options.Region = area;
+            panel.Options.Weather = mode;
+            if (!panel.Demo) SaveChanges(previous);
+            RefreshWeather();
+            panel.InvalidateVisual();
+            RefreshPicture();
+        }
+
         static bool Picker(int page)
         {
-            return page==PanelView.LanguagesPage || page==PanelView.DisplaysPage || page==PanelView.SeasonsPage;
+            return page==PanelView.LanguagesPage || page==PanelView.DisplaysPage || page==PanelView.SeasonsPage || page==PanelView.WeatherPage;
         }
 
         void Go(int page)
@@ -360,6 +435,12 @@ namespace Sakura.Studio
             // A picker is part of the current panel. Never replay the startup
             // opacity or slide when opening it, picking an item or going back.
             bool stable=Picker(page) || Picker(panel.Page);
+            if (page != PanelView.WeatherPage)
+            {
+                locationRequest++;
+                panel.Finding = false;
+                panel.LocationError = null;
+            }
             panel.Page=page;
             box.Opacity=page==3 && !stable ? 0 : 1;
             MarkSettings();
@@ -383,6 +464,11 @@ namespace Sakura.Studio
             var previous=p.Copy();
             try
             {
+                if (panel.Page==PanelView.WeatherPage && id.StartsWith("weather-"))
+                {
+                    ApplyWeather((WeatherMode)int.Parse(id.Substring(8)), p.Region);
+                    return;
+                }
                 if (panel.Page==PanelView.SeasonsPage && id.StartsWith("season-"))
                 {
                     p.Season=(Season)int.Parse(id.Substring(7));
@@ -410,6 +496,11 @@ namespace Sakura.Studio
                 switch (id)
                 {
                     case "close": Close(); return;
+                    case "weather": pickerReturn=panel.Page; Go(PanelView.WeatherPage); RefreshWeather(); return;
+                    case "locate": UseLocation(); return;
+                    case "reset-place": locationRequest++; panel.Finding=false; ApplyWeather(p.Weather,null); return;
+                    case "open-meteo": Process.Start("https://open-meteo.com/"); return;
+                    case "data-license": Process.Start("https://creativecommons.org/licenses/by/4.0/"); return;
                     case "seasons": pickerReturn=panel.Page; Go(PanelView.SeasonsPage); return;
                     case "languages": pickerReturn=panel.Page; Go(PanelView.LanguagesPage); return;
                     case "return": Go(pickerReturn); return;
@@ -576,6 +667,9 @@ namespace Sakura.Studio
                 Choose("seasons"); Choose("season-3"); Choose("return");
                 if (panel.Page!=3 || Preferences.Load(folder).Season!=Season.Autumn || box.Opacity!=1)
                     throw new Exception("Season selection failed.");
+                Choose("weather"); Choose("weather-4"); Choose("return");
+                if (panel.Page!=3 || Preferences.Load(folder).Weather!=WeatherMode.Storm || box.Opacity!=1)
+                    throw new Exception("Weather selection failed.");
                 Choose("fps30");
                 if (Preferences.Load(folder).Fps!=30) throw new Exception("Automatic save failed.");
                 using (File.Open(ini,FileMode.Open,FileAccess.Read,FileShare.Read)) Choose("fps15");

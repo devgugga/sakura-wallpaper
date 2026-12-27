@@ -1,7 +1,7 @@
 param([string]$OutDir, [switch]$Proof)
 $ErrorActionPreference='Stop'
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-$refs = @('System.dll','System.Core.dll','System.Windows.Forms.dll','System.Drawing.dll','System.Net.Http.dll','System.Runtime.Serialization.dll','System.Xml.dll','System.Xaml.dll',
+$refs = @('System.Device.dll','System.dll','System.Core.dll','System.Windows.Forms.dll','System.Drawing.dll','System.Net.Http.dll','System.Runtime.Serialization.dll','System.Xml.dll','System.Xaml.dll',
     "$fw\WPF\PresentationCore.dll","$fw\WPF\PresentationFramework.dll","$fw\WPF\WindowsBase.dll",
     "$OutDir\Sakura.Domain.dll","$OutDir\Sakura.Application.dll","$OutDir\Sakura.Rendering.dll")
 $flags = @($refs | ForEach-Object { "/reference:$_" })

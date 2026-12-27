@@ -12,15 +12,20 @@ namespace Sakura.Rendering
         internal readonly SkyPainter painter;
         internal readonly Seasons seasons;
         Season lastSeason;
+        WeatherRegion lastRegion;
         long lastSky = long.MinValue;
         public void SetTime(DateTime utc, bool exact = false, DateTime? calendar = null)
         {
             long bucket = utc.Ticks / (TimeSpan.TicksPerSecond * 15);
-            if (!exact && !calendar.HasValue && bucket == lastSky && lastSeason==Options.Season)
+            if (!exact && !calendar.HasValue && bucket == lastSky && lastSeason==Options.Season && painter.Cloud == Options.Forecast.Cloud && lastRegion == Options.Region)
                 return;
             lastSeason=Options.Season;
-            seasons.Update(Seasons.Phase(calendar ?? utc,lastSeason));
-            PaintSky(Ephemeris.SaoPaulo(utc));
+            lastRegion = Options.Region;
+            double phase = Seasons.Phase(Options.Calendar(calendar ?? utc), lastSeason);
+            if (lastSeason == Season.Auto && Options.Latitude > 0) phase = (phase + 2) % 4;
+            seasons.Update(phase);
+            painter.Cloud = Options.Forecast.Cloud;
+            PaintSky(new Ephemeris(utc, Options.Latitude, Options.Longitude));
             lastSky = bucket;
         }
 
@@ -97,7 +102,7 @@ namespace Sakura.Rendering
                 int x = 128 + (i * 129703) % 2389, y = 19 + ((i * 2371 + i * i * 91) % 434);
                 if (painter.OnMoon(x, y)) continue;
                 double glimmer = .46 + .4 * Math.Sin(t * (.6 + i % 12 * .094) + i * 1.47);
-                Spark(x, y, 0xadf4ff, glimmer * glimmer * painter.Night, 3 + i % 4);
+                Spark(x, y, 0xadf4ff, glimmer * glimmer * painter.Night * (1 - painter.Cloud), 3 + i % 4);
             }
 
             double age = t - meteor;
@@ -110,7 +115,7 @@ namespace Sakura.Rendering
                         break;
                     double b = Clamp(a * 4) * Clamp((1.3 - a) * 2.2) * Sq(1 - i / 105.0);
                     int x = (int)(mx - 490 * a), y = (int)(my + 218 * a);
-                    if (!painter.OnMoon(x, y)) Spark(x, y, 0xa0eaff, b * .62 * painter.Night, i < 5 ? 7 : 2);
+                    if (!painter.OnMoon(x, y)) Spark(x, y, 0xa0eaff, b * .62 * painter.Night * (1 - painter.Cloud), i < 5 ? 7 : 2);
                 }
             }
         }
@@ -160,9 +165,11 @@ namespace Sakura.Rendering
         internal void Petals(World state)
         {
             Pond(state);
+            Heron(state);
+            Rainfall(state);
             Banks(state.Time,state.Wind);
             Blossoms(state);
-            if (Options.Petals && seasons.Winter>.001) Snow(state);
+            if (Options.Petals && seasons.Winter>.001 && state.Weather.Rain<.3) Snow(state);
             if (Options.Petals) Glints(state);
             var petals=state.Petals;
             double t=state.Time;
@@ -184,7 +191,7 @@ namespace Sakura.Rendering
                 DrawPetal(x, y, r, cs, sn, length, thick, alpha, p.Pale);
             }
 
-            if (!Options.Fireflies || painter.Night < .01)
+            if (!Options.Fireflies || painter.Night < .01 || state.Weather.Shelter >= 1)
                 return;
             SummerLights(state);
             for (int i = 0; i < 92; i++)
@@ -194,7 +201,7 @@ namespace Sakura.Rendering
                 int y = (int)(801 + 187 * Math.Sin(.7 * a + 1.24 * i) + 24 * Math.Sin(a + .8 * i));
                 double glow = Math.Max(0, Math.Sin(1.27 * t + i * 3.94 + Math.Sin(a)));
                 Scatter(state.Life, ref x, ref y, ref glow);
-                Spark(x, y, i % 3 == 0 ? 0xffb075 : 0x8dfad7, glow * glow * (.88-.82*seasons.Winter) * painter.Night, 9);
+                Spark(x, y, i % 3 == 0 ? 0xffb075 : 0x8dfad7, glow * glow * (.88-.82*seasons.Winter) * painter.Night * (1 - state.Weather.Shelter), 9);
             }
         }
     }

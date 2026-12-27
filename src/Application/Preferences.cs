@@ -17,6 +17,19 @@ namespace Sakura.Application
         public string Language = Ui.Default;
         public DisplayMode Mode;
         public Season Season;
+        public WeatherMode Weather;
+        public WeatherRegion Region;
+        public Report Current;
+        public double Latitude { get { return Region == null ? -23.5505 : Region.North / 10.0; } }
+        public double Longitude { get { return Region == null ? -46.6333 : Region.East / 10.0; } }
+        public Conditions Forecast
+        {
+            get { return Weather == WeatherMode.Live && Current != null ? Current.Conditions : WeatherFeed.Manual(Weather); }
+        }
+        public DateTime Calendar(DateTime utc)
+        {
+            return Region == null ? utc.AddHours(-3) : utc.ToLocalTime();
+        }
         public const string StudioWindow = "Sakura.Studio.Settings.v1";
         public const string Changed = @"Local\Sakura.Preferences.v1";
         public const string Stop = @"Local\Sakura.MoonlitBloom.Exit.v1";
@@ -40,10 +53,20 @@ namespace Sakura.Application
                     p.Language = Ui.Normalize(kv[1]);
                     continue;
                 }
+                if (kv.Length == 2 && kv[0] == "region")
+                {
+                    string[] parts = kv[1].Split(',');
+                    int north, east;
+                    if (parts.Length == 2 && int.TryParse(parts[0], out north) && int.TryParse(parts[1], out east)
+                        && north >= -900 && north <= 900 && east >= -1800 && east <= 1800)
+                        p.Region = new WeatherRegion(north / 10.0, east / 10.0);
+                    continue;
+                }
                 int v;
                 if (kv.Length != 2 || !int.TryParse(kv[1], out v)) continue;
                 switch (kv[0])
                 {
+                    case "weather": if (v>=0 && v<=(int)WeatherMode.Storm) p.Weather=(WeatherMode)v; break;
                     case "season": if (v>=0 && v<=(int)Season.Winter) p.Season=(Season)v; break;
                     case "mode": if (v >= 0 && v <= (int)DisplayMode.Span) p.Mode = (DisplayMode)v; break;
                     case "eco": p.Eco = v == 1; break;
@@ -68,6 +91,7 @@ namespace Sakura.Application
             try
             {
                 File.WriteAllLines(tmp, new[] {
+                    "weather=" + (int)Weather, "region=" + (Region == null ? "" : Region.North + "," + Region.East),
                     "language=" + Ui.Normalize(Language), "mode=" + (int)Mode, "season=" + (int)Season,
                     "eco=" + (Eco ? 1 : 0), "night=" + (Night ? 1 : 0), "touch=" + (Touch ? 1 : 0),
                     "petals=" + (Petals ? 1 : 0), "stars=" + (Stars ? 1 : 0), "fireflies=" + (Fireflies ? 1 : 0),
@@ -100,7 +124,8 @@ namespace Sakura.Application
 
         public DateTime SkyTime(DateTime utc)
         {
-            return Night ? utc.AddHours(-3).Date.AddHours(25) : utc;
+            if (!Night) return utc;
+            return Region == null ? utc.AddHours(-3).Date.AddHours(25) : Calendar(utc).Date.AddHours(22).ToUniversalTime();
         }
     }
 
