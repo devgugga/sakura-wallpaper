@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sakura Displays"
+  short_description: "Check monitor layouts and renderer parity"
+  default_prompt: "Use $sakura-displays to check monitor layouts and renderer parity."

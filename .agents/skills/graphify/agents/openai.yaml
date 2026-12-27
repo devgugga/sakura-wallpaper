@@ -1,0 +1,4 @@
+interface:
+  display_name: "Graphify for Sakura"
+  short_description: "Trace C# dependencies across Sakura with a local code graph"
+  default_prompt: "Use $graphify to map the impact of a Sakura change, then confirm each finding in source."

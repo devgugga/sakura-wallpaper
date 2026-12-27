@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sakura Release"
+  short_description: "Validate the Windows installer and update path"
+  default_prompt: "Use $sakura-release to validate the windows installer and update path."

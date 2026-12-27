@@ -11,3 +11,4 @@ bin/
 *.bin
 *.pdb
 *.mp4
+graphify-out/

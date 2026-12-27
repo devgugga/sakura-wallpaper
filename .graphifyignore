@@ -1,0 +1,22 @@
+# Keep the graph focused on source, build tools and tests.
+.agents/
+.codex/
+.github/
+.worktrees/
+artifacts/
+bin/
+obj/
+docs/
+graphify-out/
+*.md
+**/*.g.cs
+**/*.generated.cs
+
+# Prevent accidental inclusion of local configuration and signing files.
+.env
+.env.*
+Sakura.ini
+*.key
+*.pem
+*.pfx
+*.p12
