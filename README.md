@@ -3,6 +3,7 @@
 <p align="center">
   <a href="#install-sakura"><strong>Install Sakura</strong></a> ·
   <a href="#four-seasons">Four seasons</a> ·
+  <a href="#weather">Weather</a> ·
   <a href="#displays">Displays</a> ·
   <a href="#a-day-in-30-seconds">Explore the sky</a> ·
   <a href="#build-from-source">Build from source</a> ·
@@ -16,7 +17,7 @@ Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree]
 
 ## Install Sakura
 
-**Windows 11 x64** · .NET Framework 4.8 or later · Wallpaper runs offline
+**Windows 11 x64** · .NET Framework 4.8 or later · Offline by default
 
 [**Download Sakura-Setup.exe**](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Setup.exe) · [Portable ZIP](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Windows-x64.zip) · [Release notes and checksums](https://github.com/devgugga/sakura-wallpaper/releases/latest)
 
@@ -41,7 +42,7 @@ Open **Sakura Wallpaper** from the Start menu to change the frame rate, switch m
 
 ## Four seasons
 
-Open **Seasons** under the tree in Studio. Leave it on **Automatic** to follow the southern year in São Paulo, or choose a season to keep it all year. The sun and lunar phase still follow the date. Each group of characters changes at its own pace.
+Open **Seasons** under the tree in Studio. Leave it on **Automatic** to follow the year in your selected hemisphere, or choose a season to keep it all year. The sun and lunar phase still follow the date. Each group of characters changes at its own pace.
 
 ![Spring blossoms beside the water, summer fireflies, autumn leaves and a winter aurora over the same lake](docs/seasons.png)
 
@@ -49,14 +50,22 @@ Open **Seasons** under the tree in Studio. Leave it on **Automatic** to follow t
 | --- | --- |
 | Spring | Watch butterflies land on moving branches. Each bud opens at its own pace, a little faster after a visit. |
 | Summer | Move the pointer through the school of koi. Look for their wakes under the leaves and dragonflies darting above the lake. |
-| Autumn | Follow a leaf through the eddies. Some collect at the roots. Others drift on the waves for up to a minute. |
+| Autumn | Follow a leaf through the eddies. Some collect at the roots. Others drift past a night heron fishing at dusk. |
 | Winter | Brush the crown to shake loose a pocket of snow. Run the pointer along the icy edges and watch the frost return. |
 
 ![Details from the running simulation showing butterflies, koi, fallen leaves and ice](docs/ecosystem.png)
 
 Turn on **pointer interaction** in Studio to try these gestures. The lake and tree keep their state through pauses, quality changes and display switches. Closing Sakura starts a fresh scene next time. The simulation keeps no activity log.
 
-These are artistic seasons. Snow and the aurora are part of the illustration. The scene needs no location access or weather service.
+## Weather
+
+![A thunderstorm over the ASCII lake](docs/rain.png)
+
+Open [Weather in Studio](docs/weather.png). Try **Thunderstorm** at night in autumn. Watch the night heron retreat, then switch to **Drizzle**. The ripples outlast the storm and water drips off the island. In summer, koi swim deeper and the insects take shelter. Clear, Drizzle, Rain and Thunderstorm work offline.
+
+**Live** checks the selected region about every 15 minutes. Sakura translates [Open-Meteo](https://open-meteo.com/) model estimates into artistic rain, cloud cover, wind and gusts. The lightning is procedural. Snow and auroras remain seasonal illustrations. If a connection fails, the last reading expires after one hour and the weather fades to clear. Weather data adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The public API is for [non-commercial use](https://open-meteo.com/en/terms).
+
+**Use Windows location** requests one fix through Windows. Studio rounds the coordinates to 0.1° before saving the region in `Sakura.ini`. The exact fix stays out of the file and requests. Only Live sends the chosen region to Open-Meteo. Like any web request, this also exposes the connection’s IP address to the service. Use the button again after traveling. Select **São Paulo** to forget the saved region. If Windows can’t locate the device, the previous reference stays selected.
 
 ## Displays
 
@@ -76,7 +85,7 @@ Span divides the image by aspect ratio. A 1080p and a 4K screen with the same pr
 
 Open Studio from the tray. The version number in the upper left doubles as an update button. Installed copies check the latest public GitHub release when Studio opens. Click **Update to** and confirm the download. Studio verifies the installer against the SHA-256 digest published by GitHub before opening it. Confirm the upgrade to keep your settings and sign-in choice.
 
-Coming from v0.2.0? Close Studio and run the [latest installer](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Setup.exe) once to enable future checks. The wallpaper process stays offline. Portable copies can be updated by extracting a fresh ZIP and copying over `Sakura.ini` after stopping the old session.
+Coming from v0.2.0? Close Studio and run the [latest installer](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Setup.exe) once to enable future checks. Only Live weather connects the wallpaper process to the network. Portable copies can be updated by extracting a fresh ZIP and copying over `Sakura.ini` after stopping the old session.
 
 <details>
 <summary><strong>Portable edition, pause and removal</strong></summary>
@@ -103,7 +112,7 @@ Open `Preview.cmd` from the portable edition and press <kbd>T</kbd>. Watch the f
 
 ![The same ASCII tree in morning light, at noon, at sunset and under the moon](docs/daylight.webp)
 
-Sakura uses the computer’s clock to calculate sunlight for **São Paulo, Brazil** (23.5505° S, 46.6333° W). The illuminated fraction of the Moon and its waxing or waning side follow the date. The Moon stays above the valley at night. Its position and tilt are artistic choices.
+Sakura uses the computer’s clock to calculate sunlight for **São Paulo, Brazil** (23.5505° S, 46.6333° W) by default. Choosing a Windows location also changes the sun, lunar orientation and seasonal hemisphere. The local calendar then follows the Windows time zone. The illuminated fraction of the Moon and its waxing or waning side follow the date. The Moon stays above the valley at night. Its position and tilt are artistic choices.
 
 <details>
 <summary><strong>Preview keyboard controls</strong></summary>
@@ -167,10 +176,6 @@ The benchmark covers CPU rendering and excludes Windows composition. The window 
 The [opening animation](src/Studio/Reveal.cs) and [ASCII flower](src/Studio/Artwork.cs) are drawn in code. The demo above uses a simulated desktop and a fixed moonlit sky. During installation, the first ripple carries over into the live wallpaper.
 
 </details>
-
-## On the horizon
-
-A selectable reference city and rain that shares the lake with the falling petals. Weather sync is planned as an opt-in feature with offline defaults.
 
 ---
 

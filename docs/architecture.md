@@ -68,7 +68,7 @@ The host schedules live sky changes after presentation so the refresh can run be
 
 ## Seasonal rendering
 
-[Seasons](../src/Rendering/Seasons.cs) evaluates the southern calendar at UTC−03:00. Spring, summer, autumn and winter peak in the middle of October, January, April and July respectively. A smooth curve interpolates the lighting. Spatial variation and stable glyph thresholds control when individual clusters change. Per-character colors are cached until the seasonal phase changes. Changing seasons keeps the existing wind, lake and world clock.
+[Seasons](../src/Rendering/Seasons.cs) evaluates the southern calendar at UTC−03:00 by default. A selected Windows region uses the system time zone and offsets the automatic cycle by six months north of the equator. Spring, summer, autumn and winter peak in the middle of October, January, April and July respectively. A smooth curve interpolates the lighting. Spatial variation and stable glyph thresholds control when individual clusters change. Per-character colors are cached until the seasonal phase changes. Changing seasons keeps the existing wind, lake and world clock.
 
 SkyPainter builds a light mask from the projected blossom positions for each layout. The build no longer paints the glow into the terrain. Seasonal ridgelines and sky light are cached with the sky. The petal palette uses the last texel of the existing GPU scanline texture. [SeasonDetails](../src/Rendering/SeasonDetails.cs) reuses the particle batch for reeds, floating blooms, leaves, fireflies and snow.
 
@@ -84,7 +84,11 @@ After building the proof executable, use `Sakura.Proof.exe --year` to stream six
 
 ## Extending the scene
 
-For new forces, start with a seeded test in [tests](../tests/Program.cs). Keep external data outside the simulation. A future weather adapter can feed a time-stamped sample into the application, which can then apply wind and rain at a tick boundary. Keep requests and location preferences out of the render loop.
+For new forces, start with a seeded test in [tests](../tests/Program.cs). Keep external data outside the simulation. [WeatherFeed](../src/Application/WeatherFeed.cs) schedules an HTTPS request on a worker only in Live mode. Each process caches its current report, polls again after 15 minutes and retries failures after three minutes. A change of region drops pending results from the old region. Readings expire one hour after their model timestamp. The [Open-Meteo](https://open-meteo.com/en/docs) precipitation amount is converted to an hourly rate using the returned interval. See [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+[Weather](../src/Domain/Weather.cs) receives normalized conditions at the simulation boundary. The wind vector modulates the seeded breeze. Up to 920 drops and 192 short splash marks share the existing wave field. [Rain](../src/Rendering/Rain.cs) submits one instanced stroke per drop. The matching integer rasterizer keeps CPU and GPU coverage in sync. Reduced motion suppresses lightning. Run `Sakura.Proof.exe --rain` to render 22 seconds of scripted weather in autumn and summer using the same raw format as `--year`.
+
+Only an explicit Studio action starts the Windows location watcher. It disposes the watcher after a single lookup. The region stored in preferences contains tenths of a degree. Tests use synthetic positions, never the machine's actual location.
 
 The landscape builder stores four ridgelines with the terrain. SkyPainter shades the sky and disks behind those ridges, then caches the result. The water samples this same image. The clock enters through the Windows host. DayTour maps preview time to the two solar crossings and weights twilight more heavily.
 

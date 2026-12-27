@@ -4,7 +4,11 @@ https://github.com/devgugga/sakura-wallpaper
 Open Sakura.Studio.exe to explore the welcome sequence and settings.
 Select the globe to change language. "Watch the opening" previews the petal.
 "Apply to desktop" starts the selected scene. Esc skips the reveal.
-Seasons follows the Sao Paulo calendar. Pick a season to keep it all year.
+Weather is offline by default. Live uses Open-Meteo model data every 15 minutes.
+Use Windows location requests a single fix for the sky, seasons and Live weather.
+Only a rounded area (0.1 degree) is saved. Select Sao Paulo to clear it.
+Live sends the selected area to https://open-meteo.com/ for non-commercial use.
+Adapted weather data licensed under https://creativecommons.org/licenses/by/4.0/
 Start with Windows uses a per-user logon task or a Startup shortcut.
 Open the monitor selector for Single display, Duplicate or Span.
 Span works across a horizontal row of landscape displays.
@@ -34,7 +38,9 @@ Abra Sakura.Studio.exe para explorar o Sakura e configurar o wallpaper.
 feche o Studio e abra Configuracoes > Aplicativos > Aplicativos instalados.
 Use o globo para escolher o idioma e clique na versao no Studio instalado para atualizar.
 
-Em Estacoes, escolha uma estacao ou o calendario automatico de Sao Paulo.
+Em Clima, use Tempestade offline ou Ao vivo para consultar o Open-Meteo.
+Usar localizacao do Windows salva apenas a regiao arredondada (0,1 grau).
+Apenas Ao vivo envia a regiao selecionada. Sao Paulo apaga a regiao salva.
 Iniciar com o Windows usa uma tarefa de logon ou um atalho de inicializacao.
 Em Monitores, escolha um monitor, Duplicar ou Estender.
 Para estender, alinhe os monitores em modo paisagem lado a lado no Windows.
