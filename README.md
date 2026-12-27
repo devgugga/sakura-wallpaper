@@ -59,9 +59,11 @@ Turn on **pointer interaction** in Studio to try these gestures. The lake and tr
 
 ## Weather
 
-![A thunderstorm over the ASCII lake](docs/rain.png)
+![Lightning above the ridge reflected in the lake](docs/lightning.png)
 
-Open [Weather in Studio](docs/weather.png). Try **Thunderstorm** at night in autumn. Watch the night heron retreat, then switch to **Drizzle**. The ripples outlast the storm and water drips off the island. In summer, koi swim deeper and the insects take shelter. Clear, Drizzle, Rain and Thunderstorm work offline.
+For a moonlit storm, choose **Spring**, enable **Keep the night sky** and select **Thunderstorm**. Watch the light catch the left edge of the trunk, run along the distant ridges and break into streaks on the lake. Each fork ends behind the terrain. Reduced motion disables the flash and the bolt.
+
+Open [Weather in Studio](docs/weather.png). Try **Thunderstorm** at night in autumn. Watch the [night heron](docs/rain.png) retreat, then switch to **Drizzle**. The ripples outlast the storm and water drips off the island. In summer, koi swim deeper and the insects take shelter. Clear, Drizzle, Rain and Thunderstorm work offline.
 
 **Live** checks the selected region about every 15 minutes. Sakura translates [Open-Meteo](https://open-meteo.com/) model estimates into artistic rain, cloud cover, wind and gusts. The lightning is procedural. Snow and auroras remain seasonal illustrations. If a connection fails, the last reading expires after one hour and the weather fades to clear. Weather data adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The public API is for [non-commercial use](https://open-meteo.com/en/terms).
 
