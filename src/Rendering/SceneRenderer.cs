@@ -31,6 +31,7 @@ namespace Sakura.Rendering
 
         readonly Landscape.Dot[][] letters;
         readonly double stretch;
+        readonly short[] ridges;
         internal readonly Landscape.Stamp[] flowers;
         internal readonly int[] slope = new int[1440 - Shore], blend = new int[320];
         internal readonly double[] rowPhase = new double[1440 - Shore];
@@ -53,6 +54,7 @@ namespace Sakura.Rendering
             foreach (char c in "*+.^v/\\|{}()<>~=o:@%#-'x")
                 symbols[c] = new Landscape.Stamp { Slot = c * 16 + 8, Dots = landscape.Character(c) };
             stretch = landscape.Stretch;
+            ridges = landscape.Ridges;
             width = landscape.Width;
             heightPixels = landscape.Height;
             scale = landscape.Scale;
@@ -73,7 +75,7 @@ namespace Sakura.Rendering
         public abstract bool IsWater(int x, int y);
         internal abstract void PaintSky(Ephemeris sky);
         public abstract void Draw(World state);
-        internal abstract void DrawSpark(int x, int y, int color, int radius);
+        internal abstract void DrawSpark(int x, int y, int color, int radius, int extent);
         internal abstract void DrawPetal(int x, int y, int r, double cs, double sn,
             double length, double thick, double alpha, bool pale);
 
@@ -84,7 +86,14 @@ namespace Sakura.Rendering
             radius = Math.Max(1, radius / scale);
             if (x < radius || x >= width - radius || y < radius || y >= heightPixels - radius || lum < .01)
                 return;
-            DrawSpark(x, y, Rgb.Color(color, lum), radius);
+            // At the edge of a faint glow even its brightest channel rounds to zero.
+            // Bound the sprite by the last pixel that can contribute to the frame.
+            int ink = Rgb.Color(color, lum);
+            int peak = Math.Max(ink >> 16, Math.Max((ink >> 8) & 255, ink & 255));
+            if (peak < 2) return;
+            int minimum = (255 + peak) / peak;
+            int extent = (int)Math.Sqrt(radius * (255 - minimum) / (12 * minimum));
+            DrawSpark(x, y, ink, radius, Math.Min(radius, extent));
         }
 
         internal void Stars(double t)

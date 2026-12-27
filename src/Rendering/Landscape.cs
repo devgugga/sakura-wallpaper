@@ -180,6 +180,9 @@ namespace Sakura.Rendering
                         }
                     }
 
+                    // The terrain's spare byte stores the response to distant lightning.
+                    // Keep open water at zero so the shoreline mask stays untouched.
+                    Exposure(band, first, count);
                     int limit = count * Width;
                     foreach (var glyph in wood)
                     {
@@ -189,10 +192,50 @@ namespace Sakura.Rendering
                         {
                             int dest = origin + p.Offset;
                             if ((uint)dest < (uint)limit)
-                                band[dest] = Rgb.Add(band[dest], Rgb.Mul(glyph.Ink, p.Alpha));
+                            {
+                                int color = Rgb.Add(band[dest], Rgb.Mul(glyph.Ink, p.Alpha));
+                                int reflectance = (int)((uint)band[dest] >> 24);
+                                // The bolt is left of the tree. Catch the leading edge of each stroke.
+                                int localX = p.Offset - (int)Math.Round((double)p.Offset / Width) * Width;
+                                int bark = localX < 0 ? 228 : 118;
+                                reflectance += ((bark - reflectance) * p.Alpha) >> 8;
+                                band[dest] = color | (reflectance << 24);
+                            }
                         }
                     }
                     if (consume != null) consume(first, count);
+                }
+            }
+        }
+
+        void Exposure(int[] band, int first, int rows)
+        {
+            for (int y = 0; y < rows; y++)
+            {
+                int height = (first + y) * Scale;
+                int cloud = 116 - Math.Abs(height - 270) / 9;
+                for (int x = 0, i = y * Width; x < Width; x++, i++)
+                {
+                    int green = (band[i] >> 8) & 255;
+                    int response = 0;
+                    if (height >= World.Shore)
+                    {
+                        if (band[i] != 0) response = Math.Min(160, green * 2);
+                    }
+                    else
+                    {
+                        // Start at the nearest range so hidden ridges cast no light.
+                        int col = x * Scale, layer = 3;
+                        while (layer >= 0 && height < Ridges[layer * World.Width + col]) layer--;
+                        if (layer < 0) response = cloud;
+                        else
+                        {
+                            int depth = height - Ridges[layer * World.Width + col];
+                            int rim = Math.Max(0, 50 - depth * 2) + Math.Max(0, 38 - depth / 2);
+                            response = Math.Min(210, (3 - layer) * 7 + rim + green);
+                        }
+                    }
+                    band[i] |= response << 24;
                 }
             }
         }

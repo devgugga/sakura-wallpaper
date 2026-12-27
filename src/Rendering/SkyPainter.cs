@@ -190,7 +190,8 @@ namespace Sakura.Rendering
                 if (original == null)
                     Array.Clear(target, (start - first) * width, length);
                 else
-                    Array.Copy(original, start * width, target, (start - first) * width, length);
+                    for (int i = 0; i < length; i++)
+                        target[(start - first) * width + i] = original[start * width + i] & 0xffffff;
             }
             if (first >= horizon) return;
             int span = Step / scale;
@@ -392,7 +393,7 @@ namespace Sakura.Rendering
                 {
                     for (int row = firstRow; row < Math.Min(start, endRow); row++)
                     {
-                        int c = original[row * width + x / scale];
+                        int c = original[row * width + x / scale] & 0xffffff;
                         int dest = (row - firstRow) * width + x / scale;
                         if (c != 0) target[dest] = Rgb.Add(target[dest], c);
                     }
@@ -402,7 +403,7 @@ namespace Sakura.Rendering
                 if (Night == 1)
                 {
                     for (int y = start * scale; y < stop; y += scale, k += width)
-                        target[k] = original == null ? 0 : original[k + firstRow * width];
+                        target[k] = original == null ? 0 : original[k + firstRow * width] & 0xffffff;
                     continue;
                 }
                 double valley = Math.Exp(-Math.Pow((x - sunX) / 643, 2));

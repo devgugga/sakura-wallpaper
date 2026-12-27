@@ -5,22 +5,58 @@ namespace Sakura.Rendering
 {
     public abstract partial class SceneRenderer
     {
-        // Local light on a distant fork. No full-screen white flash.
-        void StormLight(World world)
+        // Quantize once for identical lighting in software and Scene.hlsl. Keep
+        // the existing single, soft pulse and attenuate it in daylight.
+        internal int flash, strike;
+
+        internal void PrepareFlash(World world)
+        {
+            var weather = world.Weather;
+            flash = Options.Reduced || weather.Reduced || !weather.Target.Thunder ? 0 :
+                (int)(weather.Flash * (185 + 212 * painter.Night));
+            strike = weather.StrikeX;
+        }
+
+        internal int FlashAt(int x)
+        {
+            int distance = Math.Max(0, 2048 - Math.Abs(x - strike));
+            return flash * (44 + ((distance * distance * 212) >> 22)) >> 8;
+        }
+
+        internal int BlossomInk(int ink, double x, double y)
+        {
+            // The outer, upper branches see more open sky than the inner crown.
+            int exposure = 206 - (int)y / 8 - (int)((x - 1788) * stretch) / 7;
+            int gain = flash * Math.Max(12, exposure) >> 8;
+            return Rgb.Add(ink, Rgb.Mul(0x9dcaff, Math.Min(230, gain)));
+        }
+
+        int RidgeHeight(int x)
+        {
+            if ((uint)x >= World.Width) return 0;
+            int crest = Shore;
+            for (int i = 0; i < 4; i++) crest = Math.Min(crest, ridges[i * World.Width + x]);
+            return crest;
+        }
+
+        // Terminate the bolt and each fork behind the actual mountain silhouette.
+        internal void StormLight(World world)
         {
             double light = world.Weather.Flash;
-            if (light < .005) return;
+            if (flash == 0) return;
             int x = world.Weather.StrikeX;
             uint seed = (uint)(x + 1);
             int drift = 0;
-            for (int j = 0; j < 145; j++)
+            for (int j = 0; j * 4 < Shore; j++)
             {
                 int y = 22 + j * 4;
                 seed = unchecked(seed * 1664525u + 1013904223u);
                 if (j % 9 == 0) drift = (int)(seed >> 29) - 3;
                 int step = drift + (int)((seed >> 20) & 7) - 3;
                 x += step;
-                double gain = light * Clamp((145 - j) / 24.0);
+                int gap = RidgeHeight(x) - y;
+                if (gap <= 0) break;
+                double gain = light * Clamp(gap / 28.0);
                 Spark(x, y, 0x88aeff, gain, 47);
                 Spark(x, y, 0xe3efff, gain * 1.6, 9);
                 if (j % 2 == 0) Glyph(x, y, step > 0 ? '\\' : '/', 0xbedcff, gain);
@@ -32,6 +68,7 @@ namespace Sakura.Rendering
                     {
                         twig = unchecked(twig * 1103515245u + 12345u);
                         fork += sign * ((int)(twig >> 28) - 4);
+                        if (y + b * 3 >= RidgeHeight(fork)) break;
                         double fade = gain * (1 - b / 38.0);
                         Spark(fork, y + b * 3, 0xb3e0ff, fade, 15);
                         if (b % 3 == 1) Glyph(fork,y+b*3,sign<0 ? '/' : '\\',0xbedcff,fade);
@@ -55,7 +92,7 @@ namespace Sakura.Rendering
                 int tilt = (int)Math.Round(length * world.Wind * .17);
                 int x = (int)(d.X / scale) - tilt, y = (int)(d.Y / scale) - length;
                 if (x < length || x >= width - length || y < length || y >= heightPixels - length) continue;
-                double gain = (.12 + .43 * d.Depth) * (.8 + weather.Rain * .2) * (1 + weather.Flash * .75);
+                double gain = (.12 + .43 * d.Depth) * (.8 + weather.Rain * .2) * (1 + (flash == 0 ? 0 : weather.Flash * .75));
                 DrawRain(x, y, length, tilt, Rgb.Color(0xa8dfff, gain));
                 if (i % 7 == 0)
                     Glyph(d.X, d.Y, tilt > 1 ? '\\' : tilt < -1 ? '/' : '|', 0xb3e1ff, gain);

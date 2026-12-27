@@ -235,6 +235,42 @@ namespace Sakura.Tests
             Console.WriteLine("Seasonal memory, perching, drift, school, touch and frost passed.");
         }
 
+        static int LitPixels(Landscape art, int[] dark, int[] lit, int x, int y, int w, int h)
+        {
+            int count = 0;
+            for (int row = y / art.Scale; row < (y + h) / art.Scale; row++)
+                for (int column = x / art.Scale; column < (x + w) / art.Scale; column++)
+                {
+                    int i = row * art.Width + column;
+                    if ((lit[i] & 255) - (dark[i] & 255) > 12) count++;
+                }
+            return count * art.Scale * art.Scale;
+        }
+
+        static void Lightning(Landscape art, CpuRenderer scene, World world)
+        {
+            // Hold simulation time fixed. The two draws differ only by the pulse.
+            scene.Options.Reduced = true;
+            scene.Draw(world);
+            var dark = (int[])scene.Pixels.Clone();
+            scene.Options.Reduced = false;
+            scene.Draw(world);
+            int x = world.Weather.StrikeX;
+            int crown = LitPixels(art, dark, scene.Pixels, 1330, 120, 790, 470);
+            int trunk = LitPixels(art, dark, scene.Pixels, 1690, 710, 210, 220);
+            int peaks = LitPixels(art, dark, scene.Pixels, 225, 475, 990, 380);
+            int lake = LitPixels(art, dark, scene.Pixels, x - 120, 1070, 240, 360);
+            Console.WriteLine("Lit area in world pixels: crown {0}, trunk {1}, mountains {2}, lake {3}.",
+                crown, trunk, peaks, lake);
+            Require(crown > 10000 && trunk > 1000 && peaks > 18000 && lake > 2000,
+                "Lightning failed to reach a material.");
+            scene.Options.Reduced = true;
+            scene.Draw(world);
+            for (int i = 0; i < dark.Length; i++)
+                Require(dark[i] == scene.Pixels[i], "Flash leaked into the cached scene.");
+            scene.Options.Reduced = false;
+        }
+
         static void WeatherCycle(Landscape art)
         {
             var scene = new CpuRenderer(art,Seed);
@@ -257,7 +293,11 @@ namespace Sakura.Tests
             for (int i=0; i<240; i++)
             {
                 world.Step();
-                fork |= world.Weather.Flash>0;
+                if (!fork && world.Weather.Flash > .54)
+                {
+                    Lightning(art, scene, world);
+                    fork = true;
+                }
             }
             Require(world.Life.Fishing==0 && fork && world.Weather.Impacts>2000, "Storm did not reach shore.");
             Require(world.Weather.Shelter==1 && world.Weather.Wetness>.6 && world.Weather.Count<=920, "Rain budget.");
@@ -446,7 +486,10 @@ namespace Sakura.Tests
             using (var gpu = new GpuRenderer(edges==null ? art : span, Seed, new[] { left.Handle, right.Handle }, edges))
             {
                 if (edges!=null) world.Replant(span.Anchors);
-                world.Step();
+                gpu.Options.Weather = WeatherMode.Storm;
+                gpu.Configure(world);
+                for (int i = 0; world.Weather.Flash < .54 && i < 130; i++) world.Step();
+                Require(world.Weather.Flash >= .54, "No flash for display comparison.");
                 gpu.SetTime(new DateTime(2026,12,24,1,28,0,DateTimeKind.Utc),true);
                 gpu.Draw(world);
                 var reference = gpu.ReadBack();
@@ -500,6 +543,7 @@ namespace Sakura.Tests
                     gpu.SetTime(date.AddHours(hour), true);
                     cpu.Configure(world);
                     for (int i = 0; i < (hour==22.2 || hour==1 ? 107 : 45); i++) world.Step();
+                    if (hour==22.2) Require(world.Weather.Flash>.35, "No flash for GPU parity.");
                     cpu.Draw(world);
                     gpu.Draw(world);
                     int[] actual = gpu.ReadBack();

@@ -39,7 +39,6 @@ namespace Sakura.Rendering
         internal void Branches(World state)
         {
             var life = state.Life;
-            StormLight(state);
             double bloom = seasons.Spring, frost = Options.Petals ? seasons.Winter : 0;
             if (bloom > .01 || frost > .01)
                 for (int i = 0; i < life.Buds.Length; i++)

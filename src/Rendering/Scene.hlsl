@@ -12,7 +12,30 @@ Texture2D<float4> shoreline : register(t6);
 float4 BackgroundPS(float4 position : SV_Position) : SV_Target
 {
     int2 p = int2(position.xy);
-    return float4(scene[p].rgb + sky[p].rgb, 1);
+    return float4(scene[p].rgb + sky[p].rgb, sky[p].a);
+}
+
+// The cached alpha is the material response of each ridge, cloud and wood glyph.
+// Only run this shader in place of the background copy during a lightning pulse.
+int2 lightning()
+{
+    return int2(rows[int2((1440 - SHORE) * 2 + 1, 0)].xy);
+}
+
+float3 highlight(int strength)
+{
+    return floor(float3(145, 186, 255) * strength / 256);
+}
+
+float4 FlashPS(float4 position : SV_Position) : SV_Target
+{
+    int2 p = int2(position.xy);
+    int2 bolt = lightning();
+    int d = max(0, 2048 - abs(p.x * SCALE - bolt.y));
+    int exposure = bolt.x * (44 + ((d * d * 212) >> 22)) >> 8;
+    float4 base = scene[p];
+    int strength = (int)round(base.a * 255) * exposure >> 8;
+    return float4(base.rgb + highlight(strength) / 255, 1);
 }
 
 float3 rgb(uint ink)
@@ -33,7 +56,7 @@ Sprite SpriteVS(uint vertex : SV_VertexID, uint id : SV_InstanceID)
     Sprite s;
     s.data = instances[cell];
     s.shape = instances[cell + int2(1, 0)];
-    float radius = s.data.w >= 0 ? s.shape.x : -s.data.w;
+    float radius = s.data.w >= 0 || s.shape.z == 0 ? s.shape.x : -s.data.w;
     float2 corner = float2(vertex == 1 || vertex >= 4, vertex == 2 || vertex == 3 || vertex == 5);
     float2 pos = s.data.xy - radius + corner * (2 * radius + 1);
     s.position = float4(pos * float2(2.0 / 2560, -2.0 / 1440) * SCALE + float2(-1, 1), 0, 1);
@@ -113,6 +136,14 @@ float4 water(int2 p, bool upper)
     if (band < spread)
         light += (int)((uint)max(0, lighting.x * (spread - band)) / (uint)spread) >> 1;
     float3 tint = rgb(lighting.z) + floor(rgb(lighting.w) * min(68, light) / 256);
+    int2 bolt = lightning();
+    if (bolt.x != 0)
+    {
+        int reach = 118 + (j >> 2);
+        int path = max(0, reach - abs(x - bolt.y + dx * 4));
+        int glint = (int)((uint)(bolt.x * path) / (uint)reach) * (18 + min(160, light * 5)) >> 8;
+        tint += highlight(glint);
+    }
     int power = clamp(row.w + (int)(gy * 42), 12, 157);
     int2 source = int2((uint)sx / SCALE + (p.x & (span - 1)), (uint)sy / SCALE);
     float3 mirrored = scene[source].rgb;

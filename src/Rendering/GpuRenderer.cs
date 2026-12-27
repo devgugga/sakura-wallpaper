@@ -8,8 +8,8 @@ namespace Sakura.Rendering
     {
         readonly D3D11 gpu = new D3D11();
         readonly D3D11.Image terrain, background, scene, strip, waves, rows, atlas, sprites;
-        readonly IntPtr spriteVS, spritePS, screenVS, backgroundPS, shorePS, lakePS;
-        readonly float[] scanlines = new float[(World.Height - Shore) * 8 + 4];
+        readonly IntPtr spriteVS, spritePS, screenVS, backgroundPS, flashPS, shorePS, lakePS;
+        readonly float[] scanlines = new float[(World.Height - Shore) * 8 + 8];
         readonly float[] instances;
         const int BandRows = 32;
         readonly int[] slots = new int[128 * 16];
@@ -50,6 +50,7 @@ namespace Sakura.Rendering
                     spritePS = gpu.Shader((byte[])shaders.GetObject("SpritePS" + scale), false);
                     screenVS = gpu.Shader((byte[])shaders.GetObject("ScreenVS" + scale), true);
                     backgroundPS = gpu.Shader((byte[])shaders.GetObject("BackgroundPS" + scale), false);
+                    flashPS = gpu.Shader((byte[])shaders.GetObject("FlashPS" + scale), false);
                     shorePS = gpu.Shader((byte[])shaders.GetObject("ShorePS" + scale), false);
                     lakePS = gpu.Shader((byte[])shaders.GetObject("LakePS" + scale), false);
                 }
@@ -60,7 +61,7 @@ namespace Sakura.Rendering
                 strip = gpu.Texture(width, Ground / scale - Shore / scale, D3D11.Bgra, true);
                 waves = gpu.Texture(stride, Surface.Rows, D3D11.Float, dynamic: true);
                 // A single row avoids padding each pair of scanline texels to the GPU row pitch.
-                rows = gpu.Texture(2 * (World.Height - Shore) + 1, 1, D3D11.Float4, dynamic: true);
+                rows = gpu.Texture(2 * (World.Height - Shore) + 2, 1, D3D11.Float4, dynamic: true);
                 band = new int[width * BandRows];
                 land = new System.Collections.BitArray((Ground / scale - Shore / scale) * width);
                 landscape.ReadTerrain(band, UploadTerrain);
@@ -177,9 +178,10 @@ namespace Sakura.Rendering
             return i + 4;
         }
 
-        internal override void DrawSpark(int x, int y, int c, int radius)
+        internal override void DrawSpark(int x, int y, int c, int radius, int extent)
         {
-            Sprite(x, y, c, -radius);
+            int i = Sprite(x, y, c, -radius);
+            instances[i] = extent;
         }
 
         internal override void DrawRain(int x, int y, int length, int tilt, int ink)
@@ -227,8 +229,10 @@ namespace Sakura.Rendering
                 scanlines[i + 7] = painter.Glint;
             }
 
-            // The final texel supplies the same petal palette to the sprite shader.
-            int palette=scanlines.Length-4;
+            // Share the palette and lightning parameters across all passes.
+            int palette=scanlines.Length-8;
+            scanlines[palette+4]=flash;
+            scanlines[palette+5]=strike;
             scanlines[palette]=seasons.Edge;
             scanlines[palette+1]=seasons.Pale;
             scanlines[palette+2]=seasons.Petal;
@@ -255,16 +259,27 @@ namespace Sakura.Rendering
 
         public override void Draw(World state)
         {
+            PrepareFlash(state);
             PrepareLake(state);
-            gpu.CopyImage(scene, background);
+            if (flash == 0) gpu.CopyImage(scene, background);
+            else
+            {
+                gpu.Target(scene.Target, Ground / scale);
+                gpu.Resource(2, background);
+                gpu.Draw(screenVS, flashPS, 1, false);
+                gpu.Resource(2, null);
+            }
             gpu.Target(scene.Target, heightPixels);
             if (Options.Stars && painter.Night > .01) Stars(state.Time);
+            StormLight(state);
             for (int n = 0; n < flowers.Length; n++)
             {
                 double x, y;
                 if (seasons.Ink[n]==0) continue;
                 state.Tree.Position(n, out x, out y);
-                Sprite((int)(x / scale + .5), (int)(y / scale + .5), seasons.Ink[n], slots[flowers[n].Slot] - 1);
+                int ink = seasons.Ink[n];
+                if (flash != 0) ink = BlossomInk(ink, x, y);
+                Sprite((int)(x / scale + .5), (int)(y / scale + .5), ink, slots[flowers[n].Slot] - 1);
             }
             Branches(state);
             Flush();

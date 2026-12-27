@@ -28,11 +28,35 @@ namespace Sakura.Rendering
             painter.Paint(sky, time, 0, Ground / scale, terrain);
         }
 
+        readonly int[] exposure = new int[World.Width];
+        static readonly int[] highlights = Highlights();
+
+        static int[] Highlights()
+        {
+            var colors = new int[256];
+            for (int i = 0; i < colors.Length; i++) colors[i] = Rgb.Mul(0x91baff, i);
+            return colors;
+        }
+
+        void Illuminate()
+        {
+            for (int x = 0; x < width; x++) exposure[x] = FlashAt(x * scale);
+            for (int i = 0; i < sky.Length;)
+                for (int x = 0; x < width; x++, i++)
+                {
+                    int strength = (int)((uint)terrain[i] >> 24) * exposure[x] >> 8;
+                    Pixels[i] = Rgb.Add(sky[i], highlights[strength]);
+                }
+        }
+
         public override void Draw(World state)
         {
-            Buffer.BlockCopy(sky, 0, Pixels, 0, sky.Length * 4);
+            PrepareFlash(state);
+            if (flash == 0) Buffer.BlockCopy(sky, 0, Pixels, 0, sky.Length * 4);
+            else Illuminate();
             if (Options.Stars && painter.Night > .01)
                 Stars(state.Time);
+            StormLight(state);
             DrawFlowers(state.Tree);
             Branches(state);
             Lake(state.Lake.Heights, state.Time);
@@ -48,6 +72,7 @@ namespace Sakura.Rendering
                 int ink = seasons.Ink[n];
                 if (ink==0) continue;
                 tree.Position(n, out x, out y);
+                if (flash != 0) ink = BlossomInk(ink, x, y);
                 int origin = (int)(x / scale + .5) + (int)(y / scale + .5) * width;
                 Landscape.Pixel[] dots = flowers[n].Dots;
                 for (int j = 0; j < dots.Length; j++)
@@ -67,10 +92,10 @@ namespace Sakura.Rendering
             }
         }
 
-        internal override void DrawSpark(int x, int y, int c, int radius)
+        internal override void DrawSpark(int x, int y, int c, int radius, int extent)
         {
-            for (int j = -radius; j <= radius; j++)
-                for (int i = -radius; i <= radius; i++)
+            for (int j = -extent; j <= extent; j++)
+                for (int i = -extent; i <= extent; i++)
                 {
                     int k = (y + j) * width + x + i;
                     int brightness = 255 * radius / (radius + (i * i + j * j) * 12);
@@ -107,6 +132,14 @@ namespace Sakura.Rendering
                     if (band < spread)
                         light += Math.Max(0, shine * (spread - band) / spread) / 2;
                     int tint = painter.WaterColor + Rgb.Mul(painter.Glint, Math.Min(68, light));
+                    if (flash != 0)
+                    {
+                        // Steeper wave faces catch a narrow broken path of light.
+                        int reach = 118 + (j >> 2);
+                        int path = Math.Max(0, reach - Math.Abs(x - strike + dx * 4));
+                        int glint = flash * path / reach * (18 + Math.Min(160, light * 5)) >> 8;
+                        tint = Rgb.Add(tint, highlights[glint]);
+                    }
                     int power = Math.Max(12, Math.Min(157, level + (int)(dy * 42)));
                     for (int p = 0; p < span; p += 4)
                     {
