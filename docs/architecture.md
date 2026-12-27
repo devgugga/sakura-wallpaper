@@ -68,7 +68,7 @@ The host schedules live sky changes after presentation so the refresh can run be
 
 ## Seasonal rendering
 
-[Seasons](../src/Rendering/Seasons.cs) evaluates the southern calendar at UTC−03:00 by default. A selected Windows region uses the system time zone and offsets the automatic cycle by six months north of the equator. Spring, summer, autumn and winter peak in the middle of October, January, April and July respectively. A smooth curve interpolates the lighting. Spatial variation and stable glyph thresholds control when individual clusters change. Per-character colors are cached until the seasonal phase changes. Changing seasons keeps the existing wind, lake and world clock.
+[Seasons](../src/Rendering/Seasons.cs) evaluates the southern calendar at UTC−03:00 by default. A selected region uses the city’s time zone when available and the system time zone otherwise. North of the equator the automatic cycle shifts by six months. Spring, summer, autumn and winter peak in the middle of October, January, April and July respectively. A smooth curve interpolates the lighting. Spatial variation and stable glyph thresholds control when individual clusters change. Per-character colors are cached until the seasonal phase changes. Changing seasons keeps the existing wind, lake and world clock.
 
 SkyPainter builds a light mask from the projected blossom positions for each layout. The build no longer paints the glow into the terrain. Seasonal ridgelines and sky light are cached with the sky. The petal palette uses the last texel of the existing GPU scanline texture. [SeasonDetails](../src/Rendering/SeasonDetails.cs) reuses the particle batch for reeds, floating blooms, leaves, fireflies and snow.
 
