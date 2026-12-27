@@ -16,9 +16,11 @@ namespace Sakura.Studio
         {
             try
             {
+                if (args.Length==1 && args[0]=="--uninstall") return Install.Uninstall();
                 var app = new System.Windows.Application();
                 if (args.Length==1 && args[0]=="--check")
                 {
+                    Updates.Check();
                     Install.Check();
                     return app.Run(new StudioWindow("--check"));
                 }

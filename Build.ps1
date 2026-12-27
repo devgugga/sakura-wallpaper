@@ -44,7 +44,7 @@ try {
     & "$framework\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 `
         /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll `
         /win32manifest:src/Windows/Sakura.manifest /win32icon:artifacts/Sakura.ico /out:artifacts/Sakura-Setup.exe `
-        /resource:artifacts/Sakura-Windows-x64.zip,Sakura.zip tools\Setup\Bootstrap.cs
+        /resource:artifacts/Sakura-Windows-x64.zip,Sakura.zip tools\Setup\Bootstrap.cs src\Application\Ui.cs
     if ($LASTEXITCODE) { throw 'Setup compilation failed.' }
     if ($WindowTest) {
         $test = Start-Process -FilePath .\artifacts\Sakura-Setup.exe -ArgumentList '--check' -WindowStyle Hidden -PassThru

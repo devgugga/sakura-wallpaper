@@ -3,11 +3,16 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using Sakura.Application;
+using Microsoft.Win32;
 
 namespace Sakura.Studio
 {
     static class Install
     {
+        public const string Version = "0.3.0";
+        static readonly bool testing = Array.IndexOf(Environment.GetCommandLineArgs(),"--check") >= 0;
+        static readonly string registration = testing ? @"Software\SakuraTest-"+Guid.NewGuid().ToString("N")
+            : @"Software\Microsoft\Windows\CurrentVersion\Uninstall\devgugga.Sakura";
         static readonly string testRoot = Path.Combine(Path.GetTempPath(),"Sakura-test-"+Guid.NewGuid().ToString("N"));
         static string Folder(Environment.SpecialFolder location)
         {
@@ -34,7 +39,7 @@ namespace Sakura.Studio
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
             dynamic link = shell.CreateShortcut(path);
             if (File.Exists(path) && !string.Equals(link.TargetPath,Path.Combine(Home,file),StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Já existe um atalho de outro aplicativo com esse nome.");
+                throw new IOException(Ui.Shortcut);
             link.TargetPath = Path.Combine(Home,file);
             link.WorkingDirectory = Home;
             link.Arguments = args;
@@ -65,12 +70,59 @@ namespace Sakura.Studio
             File.WriteAllText(Path.Combine(target,".sakura-install"),"Sakura Wallpaper v1");
         }
 
+        static string UninstallCommand { get { return "\""+Path.Combine(Home,"Sakura.Studio.exe")+"\" --uninstall"; } }
+        static bool Registered()
+        {
+            using (var key=Registry.CurrentUser.OpenSubKey(registration))
+                return key!=null && (string)key.GetValue("UninstallString")==UninstallCommand;
+        }
+        static void Register()
+        {
+            long size=0;
+            foreach(string file in Files) size+=new FileInfo(Path.Combine(Home,file)).Length;
+            using (var key=Registry.CurrentUser.CreateSubKey(registration))
+            {
+                key.SetValue("UninstallString",UninstallCommand);
+                key.SetValue("DisplayName","Sakura Wallpaper");
+                key.SetValue("DisplayVersion",Version);
+                key.SetValue("Publisher","devgugga");
+                key.SetValue("DisplayIcon",Path.Combine(Home,"Sakura.Studio.exe")+",0");
+                key.SetValue("InstallLocation",Home);
+                key.SetValue("URLInfoAbout","https://github.com/devgugga/sakura-wallpaper");
+                key.SetValue("EstimatedSize",(int)((size+1023)/1024));
+                key.SetValue("NoModify",1);
+                key.SetValue("NoRepair",1);
+            }
+        }
+
+        // Run outside the install directory so Windows can release every binary.
+        // Always ask for confirmation in the removal process, even on direct launch.
+        public static int Uninstall()
+        {
+            if (!Exists) throw new IOException(Ui.Invalid);
+            if (IsHome(Program.Root))
+            {
+                string helper=Path.Combine(Path.GetTempPath(),"Sakura-Remove-"+Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(helper);
+                foreach (string name in Files)
+                    if (name=="Sakura.Studio.exe" || name.EndsWith(".dll"))
+                        File.Copy(Path.Combine(Home,name),Path.Combine(helper,name));
+                Run(helper,"Sakura.Studio.exe","--uninstall");
+                return 0;
+            }
+            Ui.LanguageTag=Preferences.Load(Home).Language;
+            if (System.Windows.MessageBox.Show(Ui.Remove,"Sakura",System.Windows.MessageBoxButton.OKCancel,
+                System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.Cancel)==System.Windows.MessageBoxResult.OK)
+                Remove();
+            return 0;
+        }
+
         // Install only after the user clicks Install. This runs as the current
         // user and never changes the system wallpaper or machine-wide registry.
         public static void Commit(Preferences options,bool login)
         {
             if (Directory.Exists(Home))
-                throw new IOException("Já existe uma pasta Sakura neste local. Abra o painel existente ou remova a instalação anterior.");
+                throw new IOException(Ui.Folder);
             string stage = Home+"-"+Guid.NewGuid().ToString("N");
             try
             {
@@ -81,9 +133,12 @@ namespace Sakura.Studio
                 {
                     Shortcut(Menu,"Sakura.Studio.exe","--settings");
                     Login(login);
+                    Register();
                 }
                 catch
                 {
+                    if (Registered()) Registry.CurrentUser.DeleteSubKey(registration,false);
+                    Login(false);
                     RemoveShortcut(Menu,"Sakura.Studio.exe");
                     Directory.Move(Home,stage);
                     throw;
@@ -95,20 +150,73 @@ namespace Sakura.Studio
             }
         }
 
-        public static void Remove()
+        static void ValidateHome()
         {
-            if (!Exists || File.ReadAllText(Path.Combine(Home,".sakura-install")) != "Sakura Wallpaper v1")
-                throw new IOException("Instalação não reconhecida.");
+            if (!Exists || (File.GetAttributes(Home) & FileAttributes.ReparsePoint)!=0 ||
+                File.ReadAllText(Path.Combine(Home,".sakura-install")) != "Sakura Wallpaper v1")
+                throw new IOException(Ui.Invalid);
             foreach(var p in Process.GetProcessesByName("Sakura.Studio"))
                 using(p)
                     if (p.Id != Process.GetCurrentProcess().Id && IsHome(Path.GetDirectoryName(p.MainModule.FileName)))
-                        throw new IOException("Feche o painel do Sakura antes de remover.");
+                        throw new IOException(Ui.CloseStudio);
+        }
+
+        // Keep the INI, startup choice and any unrelated files in place.
+        // Only replace the manifest files and keep the old set until commit.
+        public static void Upgrade()
+        {
+            ValidateHome();
+            bool active=OwnsWallpaper(Home);
+            string stage=Home+"-new-"+Guid.NewGuid().ToString("N");
+            string backup=Home+"-old-"+Guid.NewGuid().ToString("N");
+            try
+            {
+                Stage(Program.Root,stage);
+                Directory.CreateDirectory(backup);
+                if (active) Stop();
+                try
+                {
+                    foreach (string file in Files)
+                    {
+                        string current=Path.Combine(Home,file);
+                        File.Move(current,Path.Combine(backup,file));
+                        File.Move(Path.Combine(stage,file),current);
+                    }
+                    Register();
+                }
+                catch
+                {
+                    foreach (string file in Files)
+                    {
+                        string old=Path.Combine(backup,file);
+                        if (!File.Exists(old)) continue;
+                        File.Delete(Path.Combine(Home,file));
+                        File.Move(old,Path.Combine(Home,file));
+                    }
+                    if (active) Run(Home,"Sakura.exe","--apply");
+                    throw;
+                }
+                Directory.Delete(backup,true);
+                if (active) Run(Home,"Sakura.exe","--apply");
+            }
+            finally
+            {
+                if (Directory.Exists(stage)) Directory.Delete(stage,true);
+                if (Directory.Exists(backup) && Directory.GetFileSystemEntries(backup).Length==0)
+                    Directory.Delete(backup);
+            }
+        }
+
+        public static void Remove()
+        {
+            ValidateHome();
             if (OwnsWallpaper(Home)) Stop();
             Login(false);
             RemoveShortcut(Menu,"Sakura.Studio.exe");
             foreach(string file in Files) File.Delete(Path.Combine(Home,file));
             File.Delete(Path.Combine(Home,"Sakura.ini"));
             File.Delete(Path.Combine(Home,".sakura-install"));
+            if (Registered()) Registry.CurrentUser.DeleteSubKey(registration,false);
             if (Directory.GetFileSystemEntries(Home).Length==0) Directory.Delete(Home);
         }
         public static bool OwnsWallpaper(string root)
@@ -131,12 +239,27 @@ namespace Sakura.Studio
                 throw new InvalidOperationException("Expected isolated installation.");
             try
             {
-                var options = new Preferences { Fps=24, Touch=false, Night=true };
+                var options = new Preferences { Fps=24, Touch=false, Night=true, Language="ja" };
                 Commit(options,false);
-                if (!Exists || !File.Exists(Menu) || AtLogin) throw new IOException("Installation check failed.");
+                if (!Exists || !File.Exists(Menu) || AtLogin || !Registered()) throw new IOException("Installation check failed.");
                 Login(true);
+                // Simulate a locked DLL halfway through file replacement.
+                string sample=Path.Combine(Home,"Quickstart.txt");
+                string sentinel=Path.Combine(Home,"unrelated.txt");
+                File.WriteAllText(sentinel,"keep");
+                File.WriteAllText(Path.Combine(Home,"LICENSE"),"previous");
+                bool blocked=false;
+                using (File.Open(sample, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    try { Upgrade(); }
+                    catch (IOException) { blocked=true; }
+                if (!blocked || File.ReadAllText(Path.Combine(Home,"LICENSE"))!="previous" ||
+                    !File.Exists(Path.Combine(Home,"Sakura.exe"))) throw new IOException("Rollback failed.");
+                Upgrade();
+                if (File.ReadAllText(Path.Combine(Home,"LICENSE"))=="previous")
+                    throw new IOException("Update did not replace the package.");
+                if (!Registered()) throw new IOException("Update registration failed.");
                 var loaded=Preferences.Load(Home);
-                if (loaded.Touch || !loaded.Night || loaded.Fps!=24 || !AtLogin)
+                if (loaded.Touch || !loaded.Night || loaded.Fps!=24 || !AtLogin || loaded.Language!="ja")
                     throw new IOException("Preferences check failed.");
                 // Exercise the actual process boundary without attaching to
                 // Explorer or signaling a running wallpaper on this machine.
@@ -151,10 +274,11 @@ namespace Sakura.Studio
                     if (gate.Fade(10,8)!=1) throw new IOException("Desktop first-frame signal missing.");
                 }
                 Remove();
-                if (Exists || File.Exists(Menu) || AtLogin) throw new IOException("Removal check failed.");
+                if (File.ReadAllText(sentinel)!="keep" || Exists || File.Exists(Menu) || AtLogin || Registered()) throw new IOException("Removal check failed.");
             }
             finally
             {
+                Registry.CurrentUser.DeleteSubKey(registration,false);
                 if (Directory.Exists(testRoot)) Directory.Delete(testRoot,true);
             }
         }
@@ -170,7 +294,7 @@ namespace Sakura.Studio
                 if (!EventWaitHandle.TryOpenExisting(Preferences.Stop,out signal)) return;
                 signal.Dispose();
             }
-            throw new IOException("O wallpaper anterior ainda está encerrando.");
+            throw new IOException(Ui.Stopping);
         }
         public static void Run(string dir,string file,string args)
         {

@@ -14,13 +14,13 @@ Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree]
 
 ## Install Sakura
 
-**Windows 11 x64** · .NET Framework 4.8 or later · Runs offline
+**Windows 11 x64** · .NET Framework 4.8 or later · Wallpaper runs offline
 
 [**Download Sakura-Setup.exe**](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Setup.exe) · [Portable ZIP](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Windows-x64.zip) · [Release notes and checksums](https://github.com/devgugga/sakura-wallpaper/releases/latest)
 
-1. Open `Sakura-Setup.exe`. Choose **Ver a transição** to preview the opening, or **Começar** to set up your desktop.
-2. Pick a monitor and a quality mode. Leave **Manter o céu noturno** off to follow the sun. Select **Continuar**.
-3. Choose whether to start at Windows sign-in, then select **Instalar Sakura**. Press <kbd>Esc</kbd> during the opening to skip ahead to Studio.
+1. Open `Sakura-Setup.exe`. Select the globe to change the language. Choose **Watch the opening** for a preview or **Get started** to set up your desktop.
+2. Pick a monitor and a quality mode. Leave **Keep the night sky** off to follow the sun. Select **Continue**.
+3. Choose whether to start at Windows sign-in, then select **Install Sakura**. Press <kbd>Esc</kbd> during the opening to skip ahead to Studio.
 
 <p align="center">
   <picture>
@@ -31,20 +31,28 @@ Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree]
   <em>Everything starts with a single petal.</em>
 </p>
 
+Sakura starts in your Windows display language when supported, with English as the fallback. Use the globe on the welcome screen or in Studio to switch between **English**, **Português (BR)**, **Español**, **Français**, **Deutsch**, **日本語** and **简体中文**.
+
 Open **Sakura Wallpaper** from the Start menu to change the frame rate, switch monitors, or toggle mouse interaction, petals, fireflies, stars and meteors. [Studio](docs/studio.png) saves changes to `Sakura.ini`. Close the panel and only the wallpaper keeps running.
 
 **Look for the blossom in the Windows system tray.** Click it to reopen Studio. Right-click to freeze the animation in place, resume it or quit Sakura. Windows may put the blossom under the hidden icons arrow.
 
+## Updates
+
+Open Studio from the tray. The version number in the upper left doubles as an update button. Installed copies check the latest public GitHub release when Studio opens. Click **Update to** and confirm the download. Studio verifies the installer against the SHA-256 digest published by GitHub before opening it. Confirm the upgrade to keep your settings and sign-in choice.
+
+Coming from v0.2.0? Close Studio and run the [latest installer](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Setup.exe) once to enable future checks. The wallpaper process stays offline. Portable copies can be updated by extracting a fresh ZIP and copying over `Sakura.ini` after stopping the old session.
+
 <details>
 <summary><strong>Portable edition, pause and removal</strong></summary>
 
-Setup installs to `%LOCALAPPDATA%\Programs\Sakura` for your Windows account. Sign-in launch is optional. Choose **Pausar** in Studio to reveal your original Windows background. To uninstall, close Studio, run setup again, choose **Não** (remove Sakura) and confirm. This also removes your preferences and Sakura shortcuts.
+Setup installs to `%LOCALAPPDATA%\Programs\Sakura` for your Windows account. Sign-in launch is optional. Choose **Pause** in Studio to reveal your original Windows background. To uninstall, close Studio, open **Windows Settings → Apps → Installed apps**, find **Sakura Wallpaper** and choose **Uninstall**. Confirm removal in the dialog. This also removes your preferences and Sakura shortcuts.
 
 For the portable edition, extract the entire `Sakura-Windows-x64.zip` into a writable folder. Keep the libraries and `Sakura.bin` beside the executables.
 
 | Open | Action |
 | --- | --- |
-| `Sakura.Studio.exe` | Preview the opening, then select **Usar no desktop** to apply. Later launches open settings. |
+| `Sakura.Studio.exe` | Preview the opening, then select **Apply to desktop** to apply. Later launches open settings. |
 | `Preview.cmd` | Explore the scene in an independent window. |
 | `Sakura.exe` | Start the wallpaper with saved preferences. Detailed is the default. |
 | `Eco.cmd` | Start in Eco mode. |
@@ -119,7 +127,7 @@ Open [Sakura.sln](Sakura.sln) in Rider or Visual Studio. Start with the [archite
 .\Build.ps1 -Stress -Benchmark -WindowTest
 ```
 
-The benchmark covers CPU rendering and excludes Windows composition. The window tests exercise hidden previews, tray registration, setup, shortcuts, startup opt-in, removal and the first-frame signal between Studio and the wallpaper in isolation. Add `-GpuTest` on Direct3D feature level 11.0 or newer to compare hardware rendering with the CPU reference.
+The benchmark covers CPU rendering and excludes Windows composition. The window tests exercise hidden previews, tray registration, setup, upgrades, per-user registration, shortcuts, startup opt-in, removal and the first-frame signal between Studio and the wallpaper in isolation. Add `-GpuTest` on Direct3D feature level 11.0 or newer to compare hardware rendering with the CPU reference.
 
 The [opening animation](src/Studio/Reveal.cs) and [ASCII flower](src/Studio/Artwork.cs) are drawn in code. The demo above uses a simulated desktop and a fixed moonlit sky. During installation, the first ripple carries over into the live wallpaper.
 

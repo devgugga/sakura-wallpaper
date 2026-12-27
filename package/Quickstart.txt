@@ -2,10 +2,11 @@ Sakura  /  Windows x64
 https://github.com/devgugga/sakura-wallpaper
 
 Open Sakura.Studio.exe to explore the welcome sequence and settings.
-"Ver a transicao" previews the petal without changing the wallpaper.
-"Usar no desktop" starts the selected scene. Esc skips the reveal.
+Select the globe to change language. "Watch the opening" previews the petal.
+"Apply to desktop" starts the selected scene. Esc skips the reveal.
 Click the blossom in the system tray to reopen Studio. Right-click to freeze, resume or quit.
-Run Sakura-Setup.exe again to remove a per-user installation.
+Installed copies check for new releases when Studio opens. Click the version to update.
+To remove an installation, close Studio and open Windows Settings > Apps > Installed apps.
 
 Extract all files together before running.
 Preview.cmd opens a window. Space pauses it and Escape closes it.
@@ -25,7 +26,8 @@ If Explorer restarts or your monitor layout changes, reopen Sakura.
 Abra Sakura.Studio.exe para explorar o Sakura e configurar o wallpaper.
 "Ver a transicao" mostra a petala sem alterar o desktop. Esc pula a cena.
 "Usar no desktop" aplica as escolhas. Para remover uma instalacao,
-abra Sakura-Setup.exe novamente e siga a opcao de remocao.
+feche o Studio e abra Configuracoes > Aplicativos > Aplicativos instalados.
+Use o globo para escolher o idioma e clique na versao no Studio instalado para atualizar.
 
 Clique na flor da bandeja do Windows para abrir o Studio. Use o botao direito
 para congelar a animacao, retomar ou sair.

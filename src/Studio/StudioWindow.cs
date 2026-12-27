@@ -24,6 +24,58 @@ namespace Sakura.Studio
         bool revealing, launch, started, testing;
         double entered, last, begin;
         long impact;
+        int languageReturn;
+        Updates release;
+        bool checkedUpdates, updateBusy;
+        string updateState;
+
+        void RefreshUpdate()
+        {
+            panel.UpdateAvailable=release!=null;
+            panel.UpdateLabel=updateState=="checking" ? Ui.Checking : updateState=="downloading" ? Ui.Download :
+                updateState=="failed" ? Ui.Retry : release!=null ? Ui.Update+" "+release.Tag :
+                updateState=="latest" ? Ui.Latest : Ui.Check;
+            panel.InvalidateVisual();
+        }
+
+        async void CheckUpdates(bool manual)
+        {
+            if (testing || !panel.Installed || panel.Demo || panel.Page!=3 || updateBusy ||
+                (!manual && checkedUpdates)) return;
+            checkedUpdates=true;
+            updateBusy=true;
+            try
+            {
+                if (release==null)
+                {
+                    updateState="checking";
+                    RefreshUpdate();
+                    release=await Updates.Latest();
+                    updateState="latest";
+                }
+                else if (manual && MessageBox.Show(this,Ui.Confirm,"Sakura "+release.Tag,
+                    MessageBoxButton.OKCancel,MessageBoxImage.Question)==MessageBoxResult.OK)
+                {
+                    updateState="downloading";
+                    RefreshUpdate();
+                    string path=await release.Download();
+                    if (!IsVisible) return;
+                    using (Process.Start(new ProcessStartInfo(path){UseShellExecute=true})) {}
+                    Close();
+                }
+            }
+            catch(Exception)
+            {
+                updateState="failed";
+                release=null;
+                if (manual && IsVisible) MessageBox.Show(this,Ui.Network,Title);
+            }
+            finally
+            {
+                updateBusy=false;
+                RefreshUpdate();
+            }
+        }
         RevealGate gate;
 
         [DllImport("user32.dll", CharSet=CharSet.Unicode)]
@@ -68,6 +120,9 @@ namespace Sakura.Studio
             panel.Demo=!menu;
             panel.Active=menu && Install.OwnsWallpaper(folder);
             panel.Options=panel.Setup ? new Preferences() : Preferences.Load(folder);
+            if (panel.Setup && Install.Exists) panel.Options=Preferences.Load(Install.Home);
+            Ui.LanguageTag=panel.Options.Language;
+            RefreshUpdate();
             if (!SystemParameters.ClientAreaAnimation) panel.Options.Reduced=true;
             panel.Startup=Install.AtLogin;
             for(int i=0;i<panel.Displays.Length;i++)
@@ -82,8 +137,11 @@ namespace Sakura.Studio
                 MarkSettings();
                 entered=clock.Elapsed.TotalSeconds;
                 heartbeat.Start();
-                if (panel.Setup && Install.Exists) Existing();
+                if (panel.Setup && Install.Exists) { Existing(); return; }
+                CheckUpdates(false);
                 if (testing) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(delegate {
+                    Choose("languages"); Choose("lang-ja");
+                    if (panel.Page!=0 || Ui.LanguageTag!="ja") throw new Exception("Language selection failed.");
                     Choose("next"); Choose("eco"); Choose("next");
                     panel.Options.Reduced=false;
                     Choose("finish");
@@ -109,8 +167,8 @@ namespace Sakura.Studio
             };
             heartbeat.Tick += Tick;
             KeyDown += delegate(object sender,KeyEventArgs e) {
-                if(e.Key==Key.Escape) { if (revealing) Finish(); else Close(); }
-                if(e.Key==Key.Enter && !revealing && !(Keyboard.FocusedElement is Button))
+                if(e.Key==Key.Escape) { if (revealing) Finish(); else if (panel.Page==5) Go(languageReturn); else Close(); }
+                if(e.Key==Key.Enter && panel.Page!=5 && !revealing && !(Keyboard.FocusedElement is Button))
                     Choose(panel.Page<2?"next":panel.Page==2?"finish":"close");
             };
             MouseLeftButtonDown += delegate(object sender,MouseButtonEventArgs e) {
@@ -120,13 +178,14 @@ namespace Sakura.Studio
 
         void Existing()
         {
-            var answer = MessageBox.Show(this,"O Sakura já está instalado.\n\nSim  —  Abrir configurações\nNão  —  Remover o Sakura\nCancelar  —  Sair",
-                Title,MessageBoxButton.YesNoCancel,MessageBoxImage.Information);
-            if (answer==MessageBoxResult.Yes) Install.Run(Install.Home,"Sakura.Studio.exe","--settings");
-            if (answer==MessageBoxResult.No && MessageBox.Show(this,"Remover o Sakura e suas preferências desta conta?",Title,
-                MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)==MessageBoxResult.OK)
+            if (MessageBox.Show(this,Ui.Upgrade,"Sakura "+Install.Version,
+                MessageBoxButton.OKCancel,MessageBoxImage.Question)==MessageBoxResult.OK)
             {
-                try { Install.Remove(); }
+                try
+                {
+                    Install.Upgrade();
+                    Install.Run(Install.Home,"Sakura.Studio.exe","--settings");
+                }
                 catch(Exception e) { MessageBox.Show(this,e.Message,Title); }
             }
             Close();
@@ -154,7 +213,9 @@ namespace Sakura.Studio
         void Go(int page)
         {
             panel.Page=page;
+            if (page!=5 && page!=3) box.Opacity=1;
             MarkSettings();
+            CheckUpdates(false);
             panel.Notice=null;
             panel.Enter=0;
             entered=clock.Elapsed.TotalSeconds;
@@ -168,9 +229,20 @@ namespace Sakura.Studio
             var p = panel.Options;
             try
             {
+                if (id.StartsWith("lang-"))
+                {
+                    p.Language=Ui.LanguageTag=Ui.Normalize(id.Substring(5));
+                    RefreshUpdate();
+                    Go(languageReturn);
+                    if (panel.Page==3 && !panel.Demo) Install.Update(folder,p);
+                    return;
+                }
                 switch (id)
                 {
                     case "close": Close(); return;
+                    case "languages": languageReturn=panel.Page; Go(5); return;
+                    case "return": Go(languageReturn); return;
+                    case "updates": CheckUpdates(true); return;
                     case "back": Go(panel.Page-1); return;
                     case "home": Go(0); return;
                     case "next": Go(panel.Page+1); return;
@@ -356,14 +428,14 @@ namespace Sakura.Studio
                     // A failed launch must never leave a topmost overlay stuck.
                     Finish();
                     panel.Active=Install.OwnsWallpaper(folder);
-                    panel.Notice="A cena demorou a abrir.";
+                    panel.Notice=Ui.Delayed;
                     panel.LayoutControls();
                 }
                 return;
             }
             panel.Time=now;
             panel.Enter=Art.Ease((now-entered)/.36);
-            if(panel.Page==3)
+            if(panel.Page==3 || panel.Page==5)
             {
                 box.Opacity=panel.Enter;
                 if(panel.Enter==1) heartbeat.Stop();

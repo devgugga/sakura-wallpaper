@@ -18,6 +18,8 @@ namespace Sakura.Studio
         public Preferences Options;
         public bool Setup, Startup, Active, Busy, Demo, Installed;
         public string Notice;
+        public string UpdateLabel = Ui.Check;
+        public bool UpdateAvailable;
         public Action<string> Chosen;
         public Forms.Screen[] Displays = Forms.Screen.AllScreens;
         public int Display;
@@ -81,18 +83,18 @@ namespace Sakura.Studio
         {
             bool hot = Hit(id,text,x,y,width,48);
             g.DrawRoundedRectangle(Art.Ink(hot ? 0xffd6e6u : Pink),null,new Rect(x,y,width,48),12,12);
-            Label(text,x+22,y+23,16,Dark,true);
+            Art.Text(g,text,x+20,y+23,16,Dark,"Segoe UI",true,false,1,width-65);
             Arrow(x+width-(hot ? 23:27),y+24,1,Dark);
         }
         void Play(double x,double y)
         {
-            bool hot = Hit("play","Ver a transição",x,y,168,44);
+            bool hot = Hit("play",Ui.Watch,x,y,168,44);
             uint c=hot ? Pink : White;
             g.DrawEllipse(null,new Pen(Art.Ink(c,.78),1.3),new Point(x+14,y+22),10,10);
             g.PushTransform(new TranslateTransform(x+12,y+18));
             g.DrawGeometry(Art.Ink(c),null,Geometry.Parse("M0,0 L6,4 0,8 Z"));
             g.Pop();
-            Label("Ver a transição",x+35,y+21,14,c,true);
+            Art.Text(g,Ui.Watch,x+35,y+21,14,c,"Segoe UI",true,false,1,137);
         }
         void Segment(string id,string text,double x,double y,double w,bool selected)
         {
@@ -104,7 +106,7 @@ namespace Sakura.Studio
         }
         void Switch(string id,string s,double x,double y,double w,bool on)
         {
-            bool hot = Hit(id,s+(on?", ativado":", desativado"),x,y-17,w,34);
+            bool hot = Hit(id,s+", "+(on?Ui.On:Ui.Off),x,y-17,w,34);
             Label(s,x,y,15,hot?Pink:White);
             g.DrawRoundedRectangle(Art.Ink(on?Pink:0x454c61u),null,new Rect(x+w-36,y-9,36,20),10,10);
             g.DrawEllipse(Art.Ink(on?Dark:White),null,new Point(x+w-(on?10:26),y+1),7,7);
@@ -112,14 +114,14 @@ namespace Sakura.Studio
         void Monitor(double x,double y,double w)
         {
             var s=Displays[Display];
-            string name="Monitor "+(Display+1)+(s.Primary ? "  ·  Principal":"");
-            bool hot=Hit("screen","Trocar monitor. "+name,x,y,w,44);
+            string name=Ui.Monitor+" "+(Display+1)+(s.Primary ? "  ·  "+Ui.Main:"");
+            bool hot=Hit("screen",Ui.Change+". "+name,x,y,w,44);
             g.DrawRoundedRectangle(Art.Ink(0x191f32,.95),new Pen(Art.Ink(White,hot?.48:.16),1),
                 new Rect(x,y,w,44),10,10);
             g.DrawRoundedRectangle(null,new Pen(Art.Ink(Mist),1.3),new Rect(x+16,y+14,19,13),2,2);
             Art.Line(g,x+25.5,y+27,x+25.5,y+30,Mist);
             Art.Line(g,x+21,y+30,x+30,y+30,Mist);
-            Label(name,x+48,y+21,14,White,true);
+            Art.Text(g,name,x+48,y+21,14,White,"Segoe UI",true,false,1,w-185);
             Label(s.Bounds.Width+" × "+s.Bounds.Height,x+w-131,y+21,13,Mist);
             if (Displays.Length>1)
             {
@@ -129,8 +131,8 @@ namespace Sakura.Studio
         }
         void Quality(double x,double y,double w)
         {
-            Segment("detail","Detalhado",x,y,w/2-5,!Options.Eco);
-            Segment("eco","Econômico",x+w/2+5,y,w/2-5,Options.Eco);
+            Segment("detail",Ui.Detail,x,y,w/2-5,!Options.Eco);
+            Segment("eco",Ui.Eco,x+w/2+5,y,w/2-5,Options.Eco);
         }
 
         void Cover()
@@ -154,44 +156,86 @@ namespace Sakura.Studio
             }
         }
 
+        void LanguageButton(double x,double y)
+        {
+            string label=Ui.Names[Array.IndexOf(Ui.Tags,Ui.LanguageTag)];
+            bool hot=Hit("languages",Ui.Language+" · "+label,x,y,167,38);
+            uint color=hot?Pink:White;
+            g.DrawRoundedRectangle(Art.Ink(Dark,hot?.96:.78),new Pen(Art.Ink(color,hot?.54:.19),1),
+                new Rect(x,y,167,38),10,10);
+            var pen=new Pen(Art.Ink(color,.9),1);
+            var center=new Point(x+20,y+19);
+            g.DrawEllipse(null,pen,center,8,8);
+            g.DrawEllipse(null,pen,center,3.6,8);
+            Art.Line(g,x+12,y+19,x+28,y+19,color,.85);
+            Art.Text(g,label,x+37,y+18,13,color,"Segoe UI",true,false,1,105);
+            Art.Line(g,x+144,y+17,x+148,y+21,color);
+            Art.Line(g,x+148,y+21,x+152,y+17,color);
+        }
+
+        void Languages()
+        {
+            Cover();
+            bool back=Hit("return",Ui.Back,43,25,116,40);
+            Arrow(64,45,-1,back?Pink:Mist);
+            Label(Ui.Back,84,44,14,back?Pink:Mist);
+            Title(Ui.Language,57,111,40);
+            for (int i=0;i<Ui.Tags.Length;i++)
+            {
+                double y=164+51*i;
+                bool current=Ui.Tags[i]==Ui.LanguageTag;
+                bool hot=Hit("lang-"+Ui.Tags[i],Ui.Names[i],60,y,310,43);
+                g.DrawRoundedRectangle(Art.Ink(current?0x48243du:0x1c2539u,hot?1:.88),
+                    new Pen(Art.Ink(current?Pink:White,current?.65:hot?.44:.12),1),
+                    new Rect(60,y,310,43),10,10);
+                Label(Ui.Names[i],78,y+21,15,current||hot?Pink:White,true);
+                if (current)
+                {
+                    Art.Line(g,332,y+22,337,y+27,Pink,1,1.6);
+                    Art.Line(g,337,y+27,348,y+16,Pink,1,1.6);
+                }
+            }
+        }
+
         void Welcome()
         {
-            Art.Logo(g,114,126,116);
+            LanguageButton(61,21);
+            Art.Logo(g,114,132,112);
             Title("Sakura",60,235,78);
-            Label("Um mundo vivo, escrito em código.",64,307,18,White);
-            Label("Mova o mouse entre as flores.",64,351,16,Mist);
-            Label("Veja as pétalas alcançarem o lago.",64,375,16,Mist);
-            Primary("next","Começar",64,442,154);
+            Art.Text(g,Ui.Tagline,64,307,18,White,"Segoe UI",false,false,1,365);
+            Label(Ui.Brush,64,351,16,Mist);
+            Label(Ui.Lake,64,375,16,Mist);
+            Primary("next",Ui.Start,64,442,154);
             Play(239,444);
         }
 
         void Step()
         {
-            bool back=Hit("back","Voltar",43,27,103,40);
+            bool back=Hit("back",Ui.Back,43,27,103,40);
             Arrow(64,47,-1,back?Pink:Mist);
-            Label("Voltar",84,46,14,back?Pink:Mist);
+            Label(Ui.Back,84,46,14,back?Pink:Mist);
             if (Page==1)
             {
-                Title("Seu cenário",57,124,43);
-                Label("Onde o Sakura vai florescer?",60,171,16,Mist);
+                Title(Ui.Scene,57,124,43);
+                Label(Ui.Where,60,171,16,Mist);
                 Monitor(60,201,336);
-                Label("Qualidade",60,284,15,White,true);
+                Label(Ui.Quality,60,284,15,White,true);
                 Quality(60,309,336);
-                Label(Options.Eco?"720p com economia em repouso":"1440p com movimento contínuo",60,378,14,Mist);
-                Switch("night","Manter o céu noturno",60,418,336,Options.Night);
-                Primary("next","Continuar",60,467,170);
+                Label(Options.Eco?Ui.Slow:Ui.Smooth,60,378,14,Mist);
+                Switch("night",Ui.Night,60,418,336,Options.Night);
+                Primary("next",Ui.Continue,60,467,170);
             }
             else
             {
-                Title(Setup?"Tudo pronto":"Quase lá",57,122,42);
-                Label(Setup?"Instalação só para sua conta do Windows.":"A prévia não instala arquivos no Windows.",60,169,15,Mist);
+                Title(Setup?Ui.Ready:Ui.Almost,57,122,42);
+                Label(Setup?Ui.Account:Ui.NoInstall,60,169,15,Mist);
                 Monitor(60,204,336);
-                Label(Options.Eco ? "Econômico  ·  1280 × 720" : "Detalhado  ·  2560 × 1440",60,279,15);
-                Label(Options.Night ? "Céu noturno" : "Ciclo solar e lunar de São Paulo",60,307,15,Mist);
-                if (Setup) Switch("startup","Iniciar com o Windows",60,357,336,Startup);
-                Switch("motion","Pular animação de abertura",60,399,336,Options.Reduced);
+                Label(Options.Eco ? Ui.Eco+"  ·  1280 × 720" : Ui.Detail+"  ·  2560 × 1440",60,279,15);
+                Label(Options.Night ? Ui.NightSky : Ui.Cycle,60,307,15,Mist);
+                if (Setup) Switch("startup",Ui.Startup,60,357,336,Startup);
+                Switch("motion",Ui.Skip,60,399,336,Options.Reduced);
                 if (Setup) Label(@"%LocalAppData%\Programs\Sakura",60,441,13,Mist);
-                Primary("finish",Busy?"Preparando…":Setup?"Instalar Sakura":"Abrir prévia",60,469,203);
+                Primary("finish",Busy?Ui.Preparing:Setup?Ui.InstallApp:Ui.Preview,60,469,203);
             }
             for (int i=0;i<3;i++)
                 g.DrawRoundedRectangle(Art.Ink(i==Page?Pink:Mist,i==Page?1:.5),null,
@@ -208,32 +252,41 @@ namespace Sakura.Studio
             g.Pop();
             Art.Logo(g,63,322,61);
             Title("Sakura",35,384,43);
-            Label(Demo ? "Prévia local" : Active ? "Ativo no desktop" : "Em pausa",39,429,15,Mist);
+            Label(Demo ? Ui.Local : Active ? Ui.Active : Ui.Paused,39,429,15,Mist);
             Play(35,474);
-            Title("Seu cenário",404,57,33);
+            Art.Text(g,Ui.Scene,404,57,33,White,"Georgia",false,false,1,224);
+            LanguageButton(642,37);
+            if (Installed && !Demo)
+            {
+                string status="v"+Install.Version+"   ·   "+UpdateLabel;
+                bool hot=Hit("updates",status,29,22,298,38);
+                g.DrawRoundedRectangle(Art.Ink(Dark,hot?.94:.78),null,new Rect(29,22,268,38),10,10);
+                g.DrawEllipse(Art.Ink(UpdateAvailable||hot?Pink:Mist),null,new Point(46,41),3,3);
+                Art.Text(g,status,58,40,13,hot||UpdateAvailable?Pink:White,"Segoe UI",true,false,1,228);
+            }
             Monitor(407,99,440);
             Quality(407,157,440);
-            Label("Quadros por segundo",407,228,15);
+            Label(Ui.Fps,407,228,15);
             for(int i=0;i<3;i++)
             {
                 int fps=new[]{15,24,30}[i];
                 Segment("fps"+fps,fps.ToString(),646+i*69,209,62,Options.Fps==fps);
             }
             Art.Line(g,407,264,847,264,Mist,.17);
-            Switch("night","Manter o céu noturno",407,291,440,Options.Night);
-            Switch("touch","Interação com o mouse",407,327,440,Options.Touch);
-            Switch("petals","Pétalas ao vento",407,363,440,Options.Petals);
-            Switch("flies","Vaga-lumes",407,399,440,Options.Fireflies);
-            Switch("stars","Brilho das estrelas e meteoros",407,435,440,Options.Stars);
-            if (Installed) Switch("startup","Iniciar com o Windows",407,471,440,Startup);
+            Switch("night",Ui.Night,407,291,440,Options.Night);
+            Switch("touch",Ui.Touch,407,327,440,Options.Touch);
+            Switch("petals",Ui.Petals,407,363,440,Options.Petals);
+            Switch("flies",Ui.Flies,407,399,440,Options.Fireflies);
+            Switch("stars",Ui.Stars,407,435,440,Options.Stars);
+            if (Installed) Switch("startup",Ui.Startup,407,471,440,Startup);
             if (!string.IsNullOrEmpty(Notice)) Label(Notice,407,517,13,Mist);
             else if (Demo)
             {
-                bool hot=Hit("home","Voltar ao início",407,494,155,44);
-                Label("Voltar ao início",407,517,14,hot?Pink:Mist,true);
+                bool hot=Hit("home",Ui.Home,407,494,155,44);
+                Label(Ui.Home,407,517,14,hot?Pink:Mist,true);
             }
-            else Label("Alterações salvas",407,517,14,Mist);
-            Primary("apply",Demo&&Setup?"Instalar":Active&&!Demo?"Pausar":"Usar no desktop",641,492,206);
+            else Label(Ui.Saved,407,517,14,Mist);
+            Primary("apply",Demo&&Setup?Ui.Install:Active&&!Demo?Ui.Pause:Ui.Apply,641,492,206);
         }
 
         // Keep real native focusable buttons above the drawing. The artwork
@@ -249,7 +302,8 @@ namespace Sakura.Studio
             g = context;
             index = 0;
             g.PushClip(new RectangleGeometry(new Rect(0,0,900,560),22,22));
-            if (Page==4)
+            if (Page==5) Languages();
+            else if (Page==4)
             {
                 Cover();
                 g.DrawRectangle(Art.Ink(0x090c18,.91),null,new Rect(0,0,900,560));
@@ -272,7 +326,7 @@ namespace Sakura.Studio
 
         void DrawClose()
         {
-            bool hot = Hit("close","Fechar",842,15,42,42);
+            bool hot = Hit("close",Ui.Close,842,15,42,42);
             g.DrawEllipse(Art.Ink(0x1e2436,hot?1:.74),null,new Point(863,36),16,16);
             Art.Line(g,858,31,868,41,White,.92,1.5);
             Art.Line(g,858,41,868,31,White,.92,1.5);

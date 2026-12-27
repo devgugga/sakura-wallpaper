@@ -245,6 +245,21 @@ namespace Sakura.Tests
             Console.WriteLine("Opening ripple and deterministic desktop handoff passed.");
         }
 
+        static void Languages()
+        {
+            Require(Ui.Tags.Length==7 && Ui.Names.Length==Ui.Tags.Length, "Language list mismatch.");
+            Require(Ui.Normalize("pt-PT")=="pt-BR" && Ui.Normalize("zh-CN")=="zh-Hans" &&
+                Ui.Normalize("es-MX")=="es" && Ui.Normalize("unknown")=="en", "Locale fallback failed.");
+            foreach (string tag in Ui.Tags)
+            {
+                Ui.LanguageTag=tag;
+                foreach (var entry in typeof(Ui).GetProperties())
+                    Require(!string.IsNullOrWhiteSpace((string)entry.GetValue(null,null)), "Translation missing.");
+            }
+            Ui.LanguageTag=Ui.Default;
+            Console.WriteLine("All seven language catalogs and locale fallbacks passed.");
+        }
+
         static void FirstFrameGate()
         {
             long id = DateTime.UtcNow.Ticks;
@@ -303,6 +318,7 @@ namespace Sakura.Tests
         {
             try
             {
+                Languages();
                 FirstFrameGate();
                 Astronomy();
                 Locality();

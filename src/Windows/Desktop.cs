@@ -138,7 +138,7 @@ namespace Sakura.Windows
             var info = new Native.Display { Size = Marshal.SizeOf(typeof(Native.Display)) };
             var target = new Native.Point { x = settings.X, y = settings.Y };
             if (!Native.GetMonitorInfo(Native.MonitorFromPoint(target, 1), ref info))
-                throw new InvalidOperationException("Monitor indisponível.");
+                throw new InvalidOperationException(Ui.DisplayError);
             screenW = info.Bounds.r - info.Bounds.l;
             screenH = info.Bounds.b - info.Bounds.t;
             work = info.Work;
@@ -152,7 +152,7 @@ namespace Sakura.Windows
             {
                 Detect();
                 if (host == Z)
-                    throw new Exception("O Windows não disponibilizou a camada atrás dos ícones. Use a prévia.");
+                    throw new Exception(Ui.LayerError);
             }
 
             Native.ClassInfo info = new Native.ClassInfo
@@ -163,7 +163,7 @@ namespace Sakura.Windows
                 cursor = Native.LoadCursor(Z, (IntPtr)32512)
             };
             if (Native.RegisterClass(ref info) == 0)
-                throw new Exception("Falha ao registrar a janela.");
+                throw new Exception(Ui.WindowError);
             uint ex = preview ? 0u : 0x08000080u | (raised ? 0x80000u : 0u);
             uint style = preview ? 0x00ca0000u : 0x40000000u;
             int w = preview ? Math.Min(1280, screenW * 3 / 4) : screenW, h = preview ? w * 9 / 16 + 38 : screenH;
@@ -173,16 +173,16 @@ namespace Sakura.Windows
                 origin.y = (screenH - h) / 2;
             }
             else if (!Native.ScreenToClient(host, ref origin))
-                throw new Exception("Falha ao identificar o monitor.");
-            hwnd = Native.CreateWindowEx(ex, info.name, "Sakura    ·    T  ciclo    ·    1–4  cenas    ·    ← →  10 min    ·    ↑ ↓  dia    ·    Home  agora    ·    Esc  fechar", style, origin.x, origin.y, w, h, host, Z, info.inst, Z);
+                throw new Exception(Ui.DisplayError);
+            hwnd = Native.CreateWindowEx(ex, info.name, "Sakura    ·    "+Ui.Tour, style, origin.x, origin.y, w, h, host, Z, info.inst, Z);
             if (hwnd == Z)
             {
                 int error = Marshal.GetLastWin32Error();
-                throw new Exception("Não foi possível abrir a janela. Win32 " + error + " — " + new System.ComponentModel.Win32Exception(error).Message);
+                throw new Exception(Ui.WindowError+" Win32 " + error + " — " + new System.ComponentModel.Win32Exception(error).Message);
             }
 
             if (raised && !Native.SetLayeredWindowAttributes(hwnd, 0, 255, 2))
-                throw new Exception("Camada indisponível.");
+                throw new Exception(Ui.LayerError);
             InitializeRenderer();
             Configure();
             if (arrival != null)
@@ -197,7 +197,7 @@ namespace Sakura.Windows
             if (preview)
                 Native.ShowWindow(hwnd, 5);
             else if (!Native.SetWindowPos(hwnd, raised ? view : Z, origin.x, origin.y, w, h, 0x50))
-                throw new Exception("Não foi possível posicionar a cena atrás dos ícones.");
+                throw new Exception(Ui.LayerError);
         }
 
         static IntPtr Window(IntPtr h, uint m, IntPtr w, IntPtr l)
@@ -346,12 +346,13 @@ namespace Sakura.Windows
         {
             var previous = settings;
             settings = Preferences.Load(directory);
+            Ui.LanguageTag = settings.Language;
             if (previous.X != settings.X || previous.Y != settings.Y)
             {
                 SelectDisplay();
                 if (!Native.ScreenToClient(host, ref origin) ||
                     !Native.SetWindowPos(hwnd, raised ? view : Z, origin.x, origin.y, screenW, screenH, 0x50))
-                    throw new InvalidOperationException("Não foi possível mover a cena.");
+                    throw new InvalidOperationException(Ui.MoveError);
             }
             if (previous.Eco != settings.Eco)
             {
@@ -613,7 +614,9 @@ namespace Sakura.Windows
 
                     if (!preview)
                         Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal;
-                    settings = preview ? new Preferences() : Preferences.Load(directory);
+                    var saved = Preferences.Load(directory);
+                    Ui.LanguageTag = saved.Language;
+                    settings = preview ? new Preferences() : saved;
                     settings.Eco |= eco;
                     Run(exit, settings.Eco);
                 }

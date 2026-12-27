@@ -1,0 +1,628 @@
+using System;
+using System.Globalization;
+
+namespace Sakura.Application
+{
+    // The UI and tray have separate processes. Each selects its own catalog
+    // when loading preferences. The language tags are stable across releases.
+    public static class Ui
+    {
+        public static readonly string[] Tags = { "en", "pt-BR", "es", "fr", "de", "ja", "zh-Hans" };
+        public static readonly string[] Names = { "English", "Português (BR)", "Español", "Français", "Deutsch", "日本語", "简体中文" };
+        public static readonly string Default = Normalize(CultureInfo.CurrentUICulture.Name);
+        public static string LanguageTag = Default;
+        public static string Normalize(string tag)
+        {
+            string code = (tag ?? "").Split('-')[0];
+            foreach (string name in Tags)
+                if (name.Split('-')[0].Equals(code, StringComparison.OrdinalIgnoreCase)) return name;
+            return "en";
+        }
+        static string Pick(string en, string pt, string es, string fr, string de, string ja, string zh)
+        {
+            switch (LanguageTag)
+            {
+                case "pt-BR": return pt;
+                case "es": return es;
+                case "fr": return fr;
+                case "de": return de;
+                case "ja": return ja;
+                case "zh-Hans": return zh;
+                default: return en;
+            }
+        }
+
+        public static string Language { get { return Pick(
+            "Language",
+            "Idioma",
+            "Idioma",
+            "Langue",
+            "Sprache",
+            "言語",
+            "语言"); } }
+        public static string Watch { get { return Pick(
+            "Watch the opening",
+            "Ver a transição",
+            "Ver la transición",
+            "Voir l’animation",
+            "Intro ansehen",
+            "演出を見る",
+            "观看开场"); } }
+        public static string On { get { return Pick(
+            "on",
+            "ativado",
+            "activado",
+            "activé",
+            "aktiviert",
+            "オン",
+            "已开启"); } }
+        public static string Off { get { return Pick(
+            "off",
+            "desativado",
+            "desactivado",
+            "désactivé",
+            "deaktiviert",
+            "オフ",
+            "已关闭"); } }
+        public static string Monitor { get { return Pick(
+            "Display",
+            "Monitor",
+            "Pantalla",
+            "Écran",
+            "Monitor",
+            "画面",
+            "显示器"); } }
+        public static string Main { get { return Pick(
+            "Primary",
+            "Principal",
+            "Principal",
+            "Principal",
+            "Hauptbildschirm",
+            "メイン",
+            "主屏"); } }
+        public static string Change { get { return Pick(
+            "Switch display",
+            "Trocar monitor",
+            "Cambiar pantalla",
+            "Changer d’écran",
+            "Monitor wechseln",
+            "画面を切り替え",
+            "切换显示器"); } }
+        public static string Detail { get { return Pick(
+            "Detailed",
+            "Detalhado",
+            "Detallado",
+            "Détaillé",
+            "Detailliert",
+            "高精細",
+            "精细"); } }
+        public static string Eco { get { return Pick(
+            "Eco",
+            "Econômico",
+            "Ahorro",
+            "Éco",
+            "Energiesparend",
+            "省電力",
+            "节能"); } }
+        public static string Tagline { get { return Pick(
+            "A living world, written in code.",
+            "Um mundo vivo, escrito em código.",
+            "Un mundo vivo, escrito en código.",
+            "Un monde vivant, écrit en code.",
+            "Eine Welt aus Code erwacht zum Leben.",
+            "コードから生まれた、生きている世界。",
+            "用代码写就的世界，生生不息。"); } }
+        public static string Brush { get { return Pick(
+            "Brush the blossoms with your mouse.",
+            "Mova o mouse entre as flores.",
+            "Pasa el cursor entre las flores.",
+            "Effleurez les fleurs avec la souris.",
+            "Streiche mit der Maus über die Blüten.",
+            "マウスで花をそっとなぞると、",
+            "用鼠标轻拂花朵，"); } }
+        public static string Lake { get { return Pick(
+            "Watch the petals drift down to the lake.",
+            "Veja as pétalas alcançarem o lago.",
+            "Mira cómo los pétalos caen al lago.",
+            "Les pétales se posent sur le lac.",
+            "Sieh zu, wie die Blütenblätter zum See treiben.",
+            "花びらが湖へと舞い落ちます。",
+            "看花瓣飘落湖面。"); } }
+        public static string Start { get { return Pick(
+            "Get started",
+            "Começar",
+            "Empezar",
+            "Commencer",
+            "Los geht’s",
+            "はじめる",
+            "开始"); } }
+        public static string Back { get { return Pick(
+            "Back",
+            "Voltar",
+            "Volver",
+            "Retour",
+            "Zurück",
+            "戻る",
+            "返回"); } }
+        public static string Scene { get { return Pick(
+            "Your scene",
+            "Seu cenário",
+            "Tu paisaje",
+            "Votre paysage",
+            "Deine Szene",
+            "シーン設定",
+            "场景设置"); } }
+        public static string Where { get { return Pick(
+            "Where should Sakura bloom?",
+            "Onde o Sakura vai florescer?",
+            "¿Dónde florecerá Sakura?",
+            "Où Sakura va-t-il fleurir ?",
+            "Wo soll Sakura blühen?",
+            "どの画面に桜を咲かせますか？",
+            "让樱花在哪块屏幕上绽放？"); } }
+        public static string Quality { get { return Pick(
+            "Quality",
+            "Qualidade",
+            "Calidad",
+            "Qualité",
+            "Qualität",
+            "画質",
+            "画质"); } }
+        public static string Slow { get { return Pick(
+            "720p · Saves power when idle",
+            "720p com economia em repouso",
+            "720p · Ahorro en reposo",
+            "720p · Économie au repos",
+            "720p · Spart Energie im Leerlauf",
+            "720p · 待機時に消費電力を抑える",
+            "720p · 空闲时节能"); } }
+        public static string Smooth { get { return Pick(
+            "1440p · Continuous motion",
+            "1440p com movimento contínuo",
+            "1440p · Movimiento continuo",
+            "1440p · Animation fluide",
+            "1440p · Gleichmäßige Bewegung",
+            "1440p · なめらかな動き",
+            "1440p · 持续流畅的动画"); } }
+        public static string Night { get { return Pick(
+            "Keep the night sky",
+            "Manter o céu noturno",
+            "Mantener el cielo nocturno",
+            "Garder le ciel nocturne",
+            "Nachthimmel beibehalten",
+            "常に夜空を表示",
+            "始终显示夜空"); } }
+        public static string Continue { get { return Pick(
+            "Continue",
+            "Continuar",
+            "Continuar",
+            "Continuer",
+            "Weiter",
+            "次へ",
+            "继续"); } }
+        public static string Ready { get { return Pick(
+            "All set",
+            "Tudo pronto",
+            "Todo listo",
+            "Tout est prêt",
+            "Alles bereit",
+            "準備完了",
+            "准备就绪"); } }
+        public static string Almost { get { return Pick(
+            "Almost there",
+            "Quase lá",
+            "Ya casi está",
+            "Encore un instant",
+            "Fast geschafft",
+            "あと少し",
+            "即将完成"); } }
+        public static string Account { get { return Pick(
+            "Only for your Windows account.",
+            "Instalação só para sua conta do Windows.",
+            "Solo para tu cuenta de Windows.",
+            "Pour votre compte Windows uniquement.",
+            "Nur für dein Windows-Konto.",
+            "現在のユーザーのみにインストールします。",
+            "仅为当前 Windows 用户安装。"); } }
+        public static string NoInstall { get { return Pick(
+            "The preview runs without installation.",
+            "A prévia não instala arquivos no Windows.",
+            "La vista previa no requiere instalación.",
+            "Aperçu sans installation.",
+            "Vorschau ohne Installation.",
+            "インストールせずにプレビューできます。",
+            "无需安装即可预览。"); } }
+        public static string NightSky { get { return Pick(
+            "Night sky",
+            "Céu noturno",
+            "Cielo nocturno",
+            "Ciel nocturne",
+            "Nachthimmel",
+            "夜空",
+            "夜空"); } }
+        public static string Cycle { get { return Pick(
+            "Sun and Moon cycle in São Paulo",
+            "Ciclo solar e lunar de São Paulo",
+            "Ciclo solar y lunar de São Paulo",
+            "Cycle solaire et lunaire de São Paulo",
+            "Sonne und Mond in São Paulo",
+            "サンパウロの太陽と月の周期",
+            "圣保罗的日月周期"); } }
+        public static string Startup { get { return Pick(
+            "Start with Windows",
+            "Iniciar com o Windows",
+            "Iniciar con Windows",
+            "Lancer au démarrage de Windows",
+            "Mit Windows starten",
+            "Windows 起動時に実行",
+            "随 Windows 启动"); } }
+        public static string Skip { get { return Pick(
+            "Skip the opening animation",
+            "Pular animação de abertura",
+            "Omitir la animación inicial",
+            "Ignorer l’animation d’ouverture",
+            "Startanimation überspringen",
+            "開始アニメーションをスキップ",
+            "跳过开场动画"); } }
+        public static string Preparing { get { return Pick(
+            "Preparing…",
+            "Preparando…",
+            "Preparando…",
+            "Préparation…",
+            "Vorbereitung…",
+            "準備中…",
+            "正在准备…"); } }
+        public static string InstallApp { get { return Pick(
+            "Install Sakura",
+            "Instalar Sakura",
+            "Instalar Sakura",
+            "Installer Sakura",
+            "Sakura installieren",
+            "Sakura をインストール",
+            "安装 Sakura"); } }
+        public static string Preview { get { return Pick(
+            "Open preview",
+            "Abrir prévia",
+            "Vista previa",
+            "Voir l’aperçu",
+            "Vorschau öffnen",
+            "プレビューを開く",
+            "打开预览"); } }
+        public static string Local { get { return Pick(
+            "Local preview",
+            "Prévia local",
+            "Vista previa local",
+            "Aperçu local",
+            "Lokale Vorschau",
+            "プレビュー中",
+            "本地预览"); } }
+        public static string Active { get { return Pick(
+            "Active on desktop",
+            "Ativo no desktop",
+            "Activo en el escritorio",
+            "Actif sur le bureau",
+            "Auf dem Desktop aktiv",
+            "デスクトップで実行中",
+            "已在桌面启用"); } }
+        public static string Paused { get { return Pick(
+            "Paused",
+            "Em pausa",
+            "En pausa",
+            "En pause",
+            "Pausiert",
+            "一時停止中",
+            "已暂停"); } }
+        public static string Fps { get { return Pick(
+            "Frames per second",
+            "Quadros por segundo",
+            "Fotogramas por segundo",
+            "Images par seconde",
+            "Bilder pro Sekunde",
+            "フレームレート",
+            "每秒帧数"); } }
+        public static string Touch { get { return Pick(
+            "Mouse interaction",
+            "Interação com o mouse",
+            "Interacción con el ratón",
+            "Interaction avec la souris",
+            "Mausinteraktion",
+            "マウスに反応",
+            "鼠标互动"); } }
+        public static string Petals { get { return Pick(
+            "Petals in the wind",
+            "Pétalas ao vento",
+            "Pétalos al viento",
+            "Pétales dans le vent",
+            "Blütenblätter im Wind",
+            "風に舞う花びら",
+            "随风飘舞的花瓣"); } }
+        public static string Flies { get { return Pick(
+            "Fireflies",
+            "Vaga-lumes",
+            "Luciérnagas",
+            "Lucioles",
+            "Glühwürmchen",
+            "蛍",
+            "萤火虫"); } }
+        public static string Stars { get { return Pick(
+            "Twinkling stars and meteors",
+            "Brilho das estrelas e meteoros",
+            "Estrellas y meteoros",
+            "Scintillement des étoiles et météores",
+            "Funkelnde Sterne und Sternschnuppen",
+            "星のまたたきと流れ星",
+            "闪烁的星光与流星"); } }
+        public static string Home { get { return Pick(
+            "Back to start",
+            "Voltar ao início",
+            "Volver al inicio",
+            "Retour à l’accueil",
+            "Zum Start",
+            "最初に戻る",
+            "返回首页"); } }
+        public static string Saved { get { return Pick(
+            "Changes saved",
+            "Alterações salvas",
+            "Cambios guardados",
+            "Modifications enregistrées",
+            "Änderungen gespeichert",
+            "変更を保存しました",
+            "已保存更改"); } }
+        public static string Install { get { return Pick(
+            "Install",
+            "Instalar",
+            "Instalar",
+            "Installer",
+            "Installieren",
+            "インストール",
+            "安装"); } }
+        public static string Pause { get { return Pick(
+            "Pause",
+            "Pausar",
+            "Pausar",
+            "Mettre en pause",
+            "Pausieren",
+            "一時停止",
+            "暂停"); } }
+        public static string Apply { get { return Pick(
+            "Apply to desktop",
+            "Usar no desktop",
+            "Usar en escritorio",
+            "Appliquer au bureau",
+            "Übernehmen",
+            "壁紙に設定",
+            "应用到桌面"); } }
+        public static string Close { get { return Pick(
+            "Close",
+            "Fechar",
+            "Cerrar",
+            "Fermer",
+            "Schließen",
+            "閉じる",
+            "关闭"); } }
+        public static string Petal { get { return Pick(
+            "Everything starts with a single petal.",
+            "Tudo começa com uma pétala.",
+            "Todo empieza con un pétalo.",
+            "Tout commence par un pétale.",
+            "Alles beginnt mit einem Blütenblatt.",
+            "すべては一枚の花びらから。",
+            "一切始于一片花瓣。"); } }
+        public static string Delayed { get { return Pick(
+            "Still loading the scene.",
+            "A cena demorou a abrir.",
+            "La escena tarda en abrirse.",
+            "Chargement en cours.",
+            "Szene wird noch geladen.",
+            "読み込み中です。",
+            "场景仍在加载中。"); } }
+        public static string OpenStudio { get { return Pick(
+            "Open Sakura Studio",
+            "Abrir Sakura Studio",
+            "Abrir Sakura Studio",
+            "Ouvrir Sakura Studio",
+            "Sakura Studio öffnen",
+            "Sakura Studio を開く",
+            "打开 Sakura Studio"); } }
+        public static string Resume { get { return Pick(
+            "Resume animation",
+            "Retomar animação",
+            "Reanudar animación",
+            "Reprendre l’animation",
+            "Animation fortsetzen",
+            "アニメーションを再開",
+            "继续播放动画"); } }
+        public static string Freeze { get { return Pick(
+            "Freeze animation",
+            "Congelar animação",
+            "Congelar animación",
+            "Figer l’animation",
+            "Animation anhalten",
+            "アニメーションを停止",
+            "暂停动画"); } }
+        public static string Exit { get { return Pick(
+            "Quit Sakura",
+            "Sair do Sakura",
+            "Salir de Sakura",
+            "Quitter Sakura",
+            "Sakura beenden",
+            "Sakura を終了",
+            "退出 Sakura"); } }
+        public static string Tour { get { return Pick(
+            "T  tour    ·    1–4  scenes    ·    ← →  10 min    ·    ↑ ↓  day    ·    Home  now    ·    Esc  close",
+            "T  ciclo    ·    1–4  cenas    ·    ← →  10 min    ·    ↑ ↓  dia    ·    Home  agora    ·    Esc  fechar",
+            "T  ciclo    ·    1–4  escenas    ·    ← →  10 min    ·    ↑ ↓  día    ·    Home  ahora    ·    Esc  cerrar",
+            "T  cycle    ·    1–4  scènes    ·    ← →  10 min    ·    ↑ ↓  jour    ·    Home  maintenant    ·    Esc  fermer",
+            "T  Tour    ·    1–4  Szenen    ·    ← →  10 min    ·    ↑ ↓  Tag    ·    Home  jetzt    ·    Esc  schließen",
+            "T  一日    ·    1–4  シーン    ·    ← →  10分    ·    ↑ ↓  日    ·    Home  現在    ·    Esc  閉じる",
+            "T  巡览    ·    1–4  场景    ·    ← →  10 分钟    ·    ↑ ↓  天    ·    Home  现在    ·    Esc  关闭"); } }
+        public static string Check { get { return Pick(
+            "Check for updates",
+            "Verificar atualizações",
+            "Buscar actualizaciones",
+            "Vérifier les mises à jour",
+            "Updates suchen",
+            "更新を確認",
+            "检查更新"); } }
+        public static string Checking { get { return Pick(
+            "Checking…",
+            "Verificando…",
+            "Buscando…",
+            "Vérification…",
+            "Suche läuft…",
+            "確認中…",
+            "检查中…"); } }
+        public static string Latest { get { return Pick(
+            "Up to date",
+            "Atualizado",
+            "Al día",
+            "À jour",
+            "Aktuell",
+            "最新版です",
+            "已是最新"); } }
+        public static string Update { get { return Pick(
+            "Update to",
+            "Atualizar para",
+            "Actualizar a",
+            "Installer",
+            "Update auf",
+            "更新する",
+            "更新至"); } }
+        public static string Download { get { return Pick(
+            "Downloading…",
+            "Baixando…",
+            "Descargando…",
+            "Téléchargement…",
+            "Download läuft…",
+            "ダウンロード中…",
+            "下载中…"); } }
+        public static string Retry { get { return Pick(
+            "Check again",
+            "Tentar de novo",
+            "Reintentar",
+            "Réessayer",
+            "Erneut prüfen",
+            "再確認",
+            "重试"); } }
+        public static string Confirm { get { return Pick(
+            "Download the installer from GitHub and open it? Studio will close. Your settings will be kept.",
+            "Baixar e abrir o instalador do GitHub? O Studio vai fechar. Suas preferências serão mantidas.",
+            "¿Descargar y abrir el instalador de GitHub? Studio se cerrará. Se conservarán tus ajustes.",
+            "Télécharger et ouvrir le programme d’installation depuis GitHub ? Studio va se fermer. Vos réglages seront conservés.",
+            "Installationsdatei von GitHub herunterladen und öffnen? Studio wird geschlossen. Deine Einstellungen bleiben erhalten.",
+            "GitHub からインストーラーをダウンロードして開きますか？ Studio は終了します。設定は保持されます。",
+            "从 GitHub 下载安装程序并打开？Studio 将关闭，设置会保留。"); } }
+        public static string Network { get { return Pick(
+            "Could not verify the update. Try again later.",
+            "Não foi possível verificar a atualização. Tente mais tarde.",
+            "No se pudo verificar la actualización. Inténtalo más tarde.",
+            "Échec de la vérification. Réessayez plus tard.",
+            "Update konnte nicht geprüft werden. Versuche es später erneut.",
+            "更新を確認できませんでした。後でもう一度お試しください。",
+            "无法验证更新，请稍后重试。"); } }
+        public static string Upgrade { get { return Pick(
+            "Update Sakura and keep your settings? The wallpaper will restart.",
+            "Atualizar o Sakura mantendo suas preferências? O wallpaper será reiniciado.",
+            "¿Actualizar Sakura y conservar tus ajustes? El fondo se reiniciará.",
+            "Mettre à jour Sakura en conservant vos réglages ? Le fond d’écran va redémarrer.",
+            "Sakura aktualisieren und Einstellungen behalten? Der Hintergrund wird neu gestartet.",
+            "設定を保持して Sakura を更新しますか？ 壁紙が再起動します。",
+            "更新 Sakura 并保留设置？壁纸将重新启动。"); } }
+        public static string Remove { get { return Pick(
+            "Remove Sakura and its settings from this account?",
+            "Remover o Sakura e suas preferências desta conta?",
+            "¿Eliminar Sakura y sus ajustes de esta cuenta?",
+            "Supprimer Sakura et ses réglages de ce compte ?",
+            "Sakura und die Einstellungen dieses Kontos entfernen?",
+            "このアカウントから Sakura と設定を削除しますか？",
+            "从此账户中移除 Sakura 及其设置？"); } }
+        public static string CloseStudio { get { return Pick(
+            "Close Sakura Studio first.",
+            "Feche o Sakura Studio primeiro.",
+            "Cierra Sakura Studio primero.",
+            "Fermez d’abord Sakura Studio.",
+            "Schließe zuerst Sakura Studio.",
+            "先に Sakura Studio を閉じてください。",
+            "请先关闭 Sakura Studio。"); } }
+        public static string Invalid { get { return Pick(
+            "Unrecognized installation.",
+            "Instalação não reconhecida.",
+            "Instalación no reconocida.",
+            "Installation non reconnue.",
+            "Unbekannte Installation.",
+            "インストールを認識できません。",
+            "无法识别此安装。"); } }
+        public static string Shortcut { get { return Pick(
+            "Another application already uses this shortcut.",
+            "Já existe um atalho de outro aplicativo com esse nome.",
+            "Otra aplicación ya usa este acceso directo.",
+            "Ce raccourci est déjà utilisé.",
+            "Diese Verknüpfung ist bereits belegt.",
+            "このショートカットは使用中です。",
+            "此快捷方式已被占用。"); } }
+        public static string Folder { get { return Pick(
+            "The Sakura folder already exists. Check it before installing.",
+            "Já existe uma pasta Sakura neste local. Abra o painel existente ou remova a instalação anterior.",
+            "La carpeta Sakura ya existe. Revísala antes de instalar.",
+            "Le dossier Sakura existe déjà. Vérifiez son contenu.",
+            "Der Ordner Sakura existiert bereits. Bitte prüfe seinen Inhalt.",
+            "Sakura フォルダーは既に存在します。内容を確認してください。",
+            "Sakura 文件夹已存在，请先检查。"); } }
+        public static string Stopping { get { return Pick(
+            "The previous wallpaper is still closing.",
+            "O wallpaper anterior ainda está encerrando.",
+            "El fondo anterior aún se está cerrando.",
+            "Le fond précédent se ferme encore.",
+            "Der vorherige Hintergrund wird noch beendet.",
+            "以前の壁紙を終了しています。",
+            "之前的壁纸仍在关闭中。"); } }
+        public static string DisplayError { get { return Pick(
+            "Display unavailable.",
+            "Monitor indisponível.",
+            "Pantalla no disponible.",
+            "Écran indisponible.",
+            "Monitor nicht verfügbar.",
+            "画面を利用できません。",
+            "显示器不可用。"); } }
+        public static string LayerError { get { return Pick(
+            "Windows desktop layer unavailable. Try the preview.",
+            "O Windows não disponibilizou a camada atrás dos ícones. Use a prévia.",
+            "Escritorio no disponible. Prueba la vista previa.",
+            "Bureau indisponible. Essayez l’aperçu.",
+            "Desktop nicht verfügbar. Öffne die Vorschau.",
+            "デスクトップが利用できません。プレビューをお試しください。",
+            "桌面图层不可用，请尝试预览。"); } }
+        public static string WindowError { get { return Pick(
+            "Could not open the window.",
+            "Não foi possível abrir a janela.",
+            "No se pudo abrir la ventana.",
+            "Impossible d’ouvrir la fenêtre.",
+            "Fenster konnte nicht geöffnet werden.",
+            "ウィンドウを開けません。",
+            "无法打开窗口。"); } }
+        public static string TrayError { get { return Pick(
+            "System tray unavailable.",
+            "Bandeja indisponível.",
+            "Bandeja no disponible.",
+            "Zone de notification indisponible.",
+            "Infobereich nicht verfügbar.",
+            "通知領域を利用できません。",
+            "系统托盘不可用。"); } }
+        public static string MoveError { get { return Pick(
+            "Could not move the scene.",
+            "Não foi possível mover a cena.",
+            "No se pudo mover la escena.",
+            "Impossible de déplacer la scène.",
+            "Szene konnte nicht verschoben werden.",
+            "シーンを移動できません。",
+            "无法移动场景。"); } }
+        public static string Package { get { return Pick(
+            "Invalid package.",
+            "Pacote inválido.",
+            "Paquete no válido.",
+            "Paquet non valide.",
+            "Ungültiges Paket.",
+            "無効なパッケージです。",
+            "安装包无效。"); } }
+    }
+}

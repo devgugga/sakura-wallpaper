@@ -11,6 +11,7 @@ namespace Sakura.Application
         public bool Eco, Night, Reduced;
         public bool Touch = true, Petals = true, Fireflies = true, Stars = true;
         public int X, Y, Fps = 15;
+        public string Language = Ui.Default;
         public const string StudioWindow = "Sakura.Studio.Settings.v1";
         public const string Changed = @"Local\Sakura.Preferences.v1";
         public const string Stop = @"Local\Sakura.MoonlitBloom.Exit.v1";
@@ -23,6 +24,11 @@ namespace Sakura.Application
             foreach (string line in File.ReadAllLines(path))
             {
                 string[] kv = line.Split('=');
+                if (kv.Length == 2 && kv[0]=="language")
+                {
+                    p.Language = Ui.Normalize(kv[1]);
+                    continue;
+                }
                 int v;
                 if (kv.Length != 2 || !int.TryParse(kv[1], out v)) continue;
                 switch (kv[0])
@@ -47,6 +53,7 @@ namespace Sakura.Application
             string path = Path.Combine(directory, "Sakura.ini");
             string tmp = path + "." + Guid.NewGuid().ToString("N");
             File.WriteAllLines(tmp, new[] {
+                "language=" + Ui.Normalize(Language),
                 "eco=" + (Eco ? 1 : 0), "night=" + (Night ? 1 : 0), "touch=" + (Touch ? 1 : 0),
                 "petals=" + (Petals ? 1 : 0), "stars=" + (Stars ? 1 : 0), "fireflies=" + (Fireflies ? 1 : 0),
                 "reduced=" + (Reduced ? 1 : 0), "x=" + X, "y=" + Y, "fps=" + Fps });

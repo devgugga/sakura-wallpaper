@@ -1,3 +1,4 @@
+using Sakura.Application;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -20,7 +21,7 @@ static class Bootstrap
                 foreach (var entry in zip.Entries)
                 {
                     if (entry.Name != entry.FullName || entry.Name.Contains(":") || entry.Name.Contains("\\"))
-                        throw new InvalidDataException("Pacote inválido.");
+                        throw new InvalidDataException(Ui.Package);
                     entry.ExtractToFile(Path.Combine(path,entry.Name));
                 }
             }

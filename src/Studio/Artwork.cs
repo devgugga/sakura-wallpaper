@@ -34,10 +34,11 @@ namespace Sakura.Studio
             g.DrawLine(pen, new Point(x,y), new Point(u,v));
         }
         public static void Text(DrawingContext g, string s, double x, double y, double size, uint color,
-            string font = "Segoe UI", bool bold = false, bool center = false, double opacity = 1)
+            string font = "Segoe UI", bool bold = false, bool center = false, double opacity = 1, double maxWidth = double.PositiveInfinity)
         {
             var face = new Typeface(new FontFamily(font), FontStyles.Normal, bold ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal);
             var t = new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, Ink(color,opacity), 1.0);
+            if (t.Width>maxWidth) t.SetFontSize(size*maxWidth/t.Width);
             if (center) x -= t.Width / 2;
             g.DrawText(t, new Point(x, y - t.Height / 2));
         }
@@ -141,7 +142,7 @@ namespace Sakura.Studio
                 g.DrawEllipse(null,new Pen(Ink(0x86dbf8,.25-i*.017),.72),new Point(450,360),w,w*.108);
             }
             Twig(g, new Random(211), 450, 356, -.1, 72, 0, seconds);
-            Text(g,"Tudo começa com uma pétala.",450,419,24,White,"Georgia",false,true,Ease((seconds-.74)/.58));
+            Text(g,Ui.Petal,450,419,24,White,"Georgia",false,true,Ease((seconds-.74)/.58));
         }
 
         static void Twig(DrawingContext g,Random rng,double x,double y,double a,double length,int depth,double t)

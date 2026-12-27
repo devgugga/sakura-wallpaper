@@ -68,10 +68,10 @@ namespace Sakura.Windows
         public void Register(bool check)
         {
             var info = new Native.ClassInfo { name = "SakuraTrayHost", proc = procedure, inst = Native.GetModuleHandle(null) };
-            if (Native.RegisterClass(ref info) == 0) throw new InvalidOperationException("Falha ao registrar a bandeja.");
+            if (Native.RegisterClass(ref info) == 0) throw new InvalidOperationException(Ui.TrayError);
             // A hidden top-level tool window receives TaskbarCreated broadcasts.
             data.Window = Native.CreateWindowEx(0x80, info.name, null, 0x80000000, 0, 0, 0, 0, Z, Z, info.inst, Z);
-            if (data.Window == Z) throw new InvalidOperationException("Falha ao criar a bandeja.");
+            if (data.Window == Z) throw new InvalidOperationException(Ui.TrayError);
             ExtractIconEx(studio, 0, Z, out data.Icon, 1);
             data.Size = Marshal.SizeOf(typeof(IconData));
             data.Id = 1;
@@ -112,10 +112,10 @@ namespace Sakura.Windows
             if (menu == Z) return;
             try
             {
-                AppendMenu(menu, 0, (UIntPtr)1, "Abrir Sakura Studio");
-                AppendMenu(menu, 0, (UIntPtr)2, Frozen ? "Retomar animação" : "Congelar animação");
+                AppendMenu(menu, 0, (UIntPtr)1, Ui.OpenStudio);
+                AppendMenu(menu, 0, (UIntPtr)2, Frozen ? Ui.Resume : Ui.Freeze);
                 AppendMenu(menu, 0x800, UIntPtr.Zero, null);
-                AppendMenu(menu, 0, (UIntPtr)3, "Sair do Sakura");
+                AppendMenu(menu, 0, (UIntPtr)3, Ui.Exit);
                 SetForegroundWindow(data.Window);
                 int choice = TrackPopupMenu(menu, 0x102, point.x, point.y, 0, data.Window, Z);
                 PostMessage(data.Window, 0, Z, Z);

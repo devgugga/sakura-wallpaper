@@ -22,7 +22,8 @@ namespace Sakura.Studio
         }
         public static void Run(bool film)
         {
-            var options = new Preferences();
+            Ui.LanguageTag="en";
+            var options = new Preferences { Language="en" };
             var valley = new Valley(Program.Root,options,Program.Moonlight);
             valley.Update(-3);
             var p = new PanelView { Landscape = valley.Image, Options=options, Setup=true };
@@ -31,6 +32,21 @@ namespace Sakura.Studio
                 p.Page=i; p.Installed=i==3; p.Active=i==3;
                 p.LayoutControls();
                 Save("ui"+i,900,560,p.Draw);
+            }
+            if (!film)
+            {
+                foreach (string tag in Ui.Tags)
+                {
+                    Ui.LanguageTag=tag;
+                    p.UpdateLabel=Ui.Check;
+                    foreach (int page in new[]{0,1,2,3,5})
+                    {
+                        p.Page=page;
+                        p.LayoutControls();
+                        Save("ui-"+tag+"-"+page,900,560,p.Draw);
+                    }
+                }
+                Ui.LanguageTag="en";
             }
             p.Page=4; p.Growth=1.86; p.LayoutControls();
             Save("tree",900,560,p.Draw);
