@@ -29,11 +29,15 @@ Landscape (build only) ──► Sakura.bin ──► Rendering
 
 ## Rendering
 
-The desktop creates its child window before selecting a renderer. Both implementations of `SceneRenderer` use the same sky cache, seeded scanline parameters, particle geometry and fixed-step simulation. The desktop tries a hardware D3D11 device first. If setup fails or presentation reports a device error, the CPU renderer continues with the same world. Use `--cpu` for a forced GDI run.
+The desktop creates its child window before selecting a renderer. Both implementations of `SceneRenderer` share sky calculations, seeded scanline parameters, particle geometry and fixed-step simulation. The desktop tries a hardware D3D11 device first. If setup fails or texture mapping or presentation reports a device error, the CPU renderer continues with the same world. Use `--cpu` for a forced GDI run.
 
 [CompileShaders.cs](../tools/CompileShaders.cs) compiles [Scene.hlsl](../src/Rendering/Scene.hlsl) for each raster scale at build time. [D3D11.cs](../src/Rendering/D3D11.cs) owns the x64 COM references and windowed swap chain. [GpuRenderer.cs](../src/Rendering/GpuRenderer.cs) submits the following passes on the window thread.
 
-1. Copy the cached sky texture into the scene target. Draw stars and blossoms as instanced quads. The atlas uses a single byte per texel, with zero reserved for transparent space.
+The GPU renderer reads the terrain once at startup in 32-row bands. Each band includes contributions from wood stamps crossing its edges. A bit mask keeps the island available for pointer hit testing. Keep `Sakura.bin` alongside the program for a possible CPU fallback.
+
+On a sky refresh, the painter reuses the band buffer and a staging texture. The scene texture holds the light field temporarily. A shader adds the static terrain into the cached background. This trades one extra BGRA texture in graphics memory (10.43 MiB in Detailed) for removing both full background images from the managed heap and limiting queued uploads. The CPU fallback still uses full arrays.
+
+1. Copy the cached sky texture into the scene target. Draw stars and blossoms as instanced quads. Only rotations used by the canopy enter the atlas. The largest covered radius sets the tile size. Each texel holds one byte, with zero reserved for transparent space. Dynamic textures use write-discard mapping and only active instances are transferred.
 2. Resolve the strip from the shoreline to the base of the island. The lower reflection can sample this strip without reading from the active render target.
 3. Composite the sky, strip and lower lake into the swap chain. Sample the current wave heights and the rendered canopy to distort reflections.
 4. Draw petals and fireflies, then present. Only the test suite reads pixels back from the GPU.
@@ -54,9 +58,9 @@ Run `.\Build.ps1` before submitting a change. The tests compare two worlds with 
 
 - `-Stress` simulates ten minutes per mode with 9,000 pointer events.
 - `-Benchmark` warms the renderer, measures 240 frames per mode and saves a detailed sample in `artifacts/Release/sample.png`.
-- `-GpuTest` requires hardware Direct3D 11. It compares four UTC snapshots in each mode before presentation, then exercises the Windows host in hidden windows. It fails on fallback. The average absolute channel error must stay below 0.1 on a 0–255 scale, with fewer than 0.01% of pixels differing by more than four levels on any channel.
+- `-GpuTest` requires hardware Direct3D 11. It compares the full shoreline hit mask and eight UTC snapshots in each mode before presentation, then exercises the Windows host in hidden windows. It fails on fallback. The average absolute channel error must stay below 0.1 on a 0–255 scale, with fewer than 0.01% of pixels differing by more than four levels on any channel.
 - `-WindowTest` exercises GDI presentation in a hidden window. Test actual Explorer placement manually when changing Windows integration.
 
-[Measure-Wallpaper.ps1](../tools/Measure-Wallpaper.ps1) samples the signed `Sakura.PresentedFrames` window property. Positive counts indicate Direct3D, negative counts indicate GDI. The counter measures frames submitted by the host. CPU time covers the wallpaper process, excluding the desktop compositor and GPU. Working set includes shared pages. Record the screen resolution, quality mode, activity and elapsed time with any result.
+[Measure-Wallpaper.ps1](../tools/Measure-Wallpaper.ps1) samples the signed `Sakura.PresentedFrames` window property. Positive counts indicate Direct3D, negative counts indicate GDI. The counter measures frames submitted by the host. CPU time covers the wallpaper process, excluding the desktop compositor and GPU. Working set includes shared pages. The script samples it once per second and reports mean, sampled peak and final size. Driver caches and shared code pages can change these values between launches. Record the screen resolution, quality mode, activity and elapsed time with any result.
 
 For visual changes, include a screenshot from the same seed. For speed changes, compare release builds on the same machine and report whether the measurement includes presentation.

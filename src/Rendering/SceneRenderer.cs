@@ -8,18 +8,15 @@ namespace Sakura.Rendering
     {
         internal const int Shore = World.Shore, Ground = World.Ground, stride = Surface.Stride;
         internal readonly int scale, width, heightPixels;
-        internal readonly int[] sky;
         internal readonly SkyPainter painter;
-        internal bool skyChanged;
         long lastSky = long.MinValue;
         public void SetTime(DateTime utc, bool exact = false)
         {
             long bucket = utc.Ticks / (TimeSpan.TicksPerSecond * 15);
             if (!exact && bucket == lastSky)
                 return;
-            painter.Paint(sky, Ephemeris.SaoPaulo(utc));
+            PaintSky(Ephemeris.SaoPaulo(utc));
             lastSky = bucket;
-            skyChanged = true;
         }
 
         internal readonly Landscape.Stamp[] flowers;
@@ -42,9 +39,7 @@ namespace Sakura.Rendering
             width = landscape.Width;
             heightPixels = landscape.Height;
             scale = landscape.Scale;
-            sky = new int[landscape.Background.Length];
             painter = new SkyPainter(landscape);
-            SetTime(DateTime.UtcNow);
             flowers = landscape.Flowers;
             random = new Random(seed);
             for (int j = 0; j < rowPhase.Length; j++)
@@ -58,11 +53,8 @@ namespace Sakura.Rendering
             nextMeteor = 11 + random.NextDouble() * 9;
         }
 
-        public bool IsWater(int x, int y)
-        {
-            return y >= Ground || (y >= Shore && sky[y / scale * width + x / scale] == 0);
-        }
-
+        public abstract bool IsWater(int x, int y);
+        internal abstract void PaintSky(Ephemeris sky);
         public abstract void Draw(World state);
         internal abstract void DrawSpark(int x, int y, int color, int radius);
         internal abstract void DrawPetal(int x, int y, int r, double cs, double sn,

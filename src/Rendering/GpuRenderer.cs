@@ -7,10 +7,15 @@ namespace Sakura.Rendering
     public sealed class GpuRenderer : SceneRenderer, IDisposable
     {
         readonly D3D11 gpu = new D3D11();
-        readonly D3D11.Image background, scene, strip, waves, rows, atlas, sprites;
-        readonly IntPtr spriteVS, spritePS, screenVS, shorePS, lakePS;
+        readonly D3D11.Image terrain, background, scene, strip, waves, rows, atlas, sprites;
+        readonly IntPtr spriteVS, spritePS, screenVS, backgroundPS, shorePS, lakePS;
         readonly float[] scanlines = new float[(World.Height - Shore) * 8];
         readonly float[] instances;
+        const int BandRows = 32;
+        readonly int[] slots = new int[128 * 16];
+        int radius;
+        readonly int[] band;
+        readonly System.Collections.BitArray land;
         int count;
 
         public GpuRenderer(Landscape landscape, int seed, IntPtr window) : base(landscape, seed)
@@ -24,21 +29,27 @@ namespace Sakura.Rendering
                     spriteVS = gpu.Shader((byte[])shaders.GetObject("SpriteVS" + scale), true);
                     spritePS = gpu.Shader((byte[])shaders.GetObject("SpritePS" + scale), false);
                     screenVS = gpu.Shader((byte[])shaders.GetObject("ScreenVS" + scale), true);
+                    backgroundPS = gpu.Shader((byte[])shaders.GetObject("BackgroundPS" + scale), false);
                     shorePS = gpu.Shader((byte[])shaders.GetObject("ShorePS" + scale), false);
                     lakePS = gpu.Shader((byte[])shaders.GetObject("LakePS" + scale), false);
                 }
                 finally { shaders.ReleaseAllResources(); }
-                background = gpu.Texture(width, Ground / scale);
+                terrain = gpu.Texture(width, Ground / scale);
+                background = gpu.Texture(width, Ground / scale, D3D11.Bgra, true);
                 scene = gpu.Texture(width, Ground / scale, D3D11.Bgra, true);
                 strip = gpu.Texture(width, Ground / scale - Shore / scale, D3D11.Bgra, true);
-                waves = gpu.Texture(stride, Surface.Rows, D3D11.Float);
-                rows = gpu.Texture(2, World.Height - Shore, D3D11.Float4);
-                atlas = gpu.Texture(64 * 25, 32 * 25, D3D11.R8UInt);
-                UploadGlyphs();
+                waves = gpu.Texture(stride, Surface.Rows, D3D11.Float, dynamic: true);
+                // A single row avoids padding each pair of scanline texels to the GPU row pitch.
+                rows = gpu.Texture(2 * (World.Height - Shore), 1, D3D11.Float4, dynamic: true);
+                band = new int[width * BandRows];
+                land = new System.Collections.BitArray((Ground / scale - Shore / scale) * width);
+                landscape.ReadTerrain(band, UploadTerrain);
+                atlas = UploadGlyphs();
+                SetTime(DateTime.UtcNow);
 
                 // One batch holds either stars + canopy or petals + fireflies.
                 int lines = (Math.Max(flowers.Length + 247 + 105, 220 * 2 + 92) + 127) / 128;
-                sprites = gpu.Texture(256, lines, D3D11.Float4);
+                sprites = gpu.Texture(256, lines, D3D11.Float4, dynamic: true);
                 instances = new float[lines * 128 * 8];
             }
             catch
@@ -48,24 +59,75 @@ namespace Sakura.Rendering
             }
         }
 
-        void UploadGlyphs()
+        void UploadTerrain(int first, int rows)
         {
-            var data = new byte[64 * 25 * 32 * 25];
-            var seen = new bool[64 * 32];
+            gpu.UploadRows(terrain, band, first, rows);
+            int shore = Shore / scale;
+            for (int y = Math.Max(first, shore); y < first + rows; y++)
+                for (int x = 0; x < width; x++)
+                    land[(y - shore) * width + x] = y * scale < Shore || band[(y - first) * width + x] != 0;
+        }
+
+        public override bool IsWater(int x, int y)
+        {
+            return y >= Ground || (y >= Shore && !land[(y / scale - Shore / scale) * width + x / scale]);
+        }
+
+        internal override void PaintSky(Ephemeris time)
+        {
+            painter.Begin(time);
+            // The previous frame is no longer needed here. Reuse its scene
+            // texture as scratch space before drawing the next canopy.
+            for (int first = 0; first < Ground / scale; first += BandRows)
+            {
+                int rows = Math.Min(BandRows, Ground / scale - first);
+                painter.Paint(band, time, first, rows, null);
+                gpu.UploadRows(scene, band, first, rows);
+            }
+            gpu.Target(background.Target, Ground / scale);
+            gpu.Resource(2, scene);
+            gpu.Resource(3, terrain);
+            gpu.Draw(screenVS, backgroundPS, 1, false);
+            gpu.Resource(2, null);
+            gpu.Resource(3, null);
+            gpu.Target(gpu.Output, heightPixels);
+        }
+
+        // Store only rotations present on this tree. Derive the tile size from
+        // the furthest covered pixel, so a different font never gets clipped.
+        D3D11.Image UploadGlyphs()
+        {
+            int used = 0;
             foreach (var stamp in flowers)
             {
-                int slot = stamp.Slot;
+                if (slots[stamp.Slot] != 0) continue;
+                slots[stamp.Slot] = ++used;
+                foreach (var p in stamp.Dots)
+                {
+                    int y = (int)Math.Round(p.Offset / (double)width);
+                    radius = Math.Max(radius, Math.Max(Math.Abs(y), Math.Abs(p.Offset - y * width)));
+                }
+            }
+            int side = radius * 2 + 1;
+            int pitch = 64 * side, height = Math.Max(1, (used + 63) / 64) * side;
+            var data = new byte[pitch * height];
+            var image = gpu.Texture(pitch, height, D3D11.R8UInt);
+            var seen = new bool[used];
+            foreach (var stamp in flowers)
+            {
+                int slot = slots[stamp.Slot] - 1;
                 if (seen[slot]) continue;
                 seen[slot] = true;
-                int origin = (slot / 64 * 25 + 12) * 1600 + slot % 64 * 25 + 12;
+                int origin = (slot / 64 * side + radius) * pitch + slot % 64 * side + radius;
                 foreach (var p in stamp.Dots)
                 {
                     int y = (int)Math.Round(p.Offset / (double)width);
                     // Zero denotes blank space. Nonzero coverage starts above 1/256.
-                    data[origin + y * 1600 + p.Offset - y * width] = checked((byte)(p.Alpha - 1));
+                    data[origin + y * pitch + p.Offset - y * width] = checked((byte)(p.Alpha - 1));
                 }
             }
-            gpu.Upload(atlas, data);
+            gpu.Upload(image, data);
+            return image;
         }
 
         // Each instance occupies two float4 texels. A negative slot denotes a
@@ -77,6 +139,7 @@ namespace Sakura.Rendering
             instances[i + 1] = y;
             instances[i + 2] = color;
             instances[i + 3] = slot;
+            instances[i + 4] = radius;
             instances[i + 6] = 0;
             return i + 4;
         }
@@ -99,7 +162,7 @@ namespace Sakura.Rendering
         void Flush()
         {
             if (count == 0) return;
-            gpu.Upload(sprites, instances);
+            gpu.Stream(sprites, instances, count * 8);
             gpu.Resource(0, sprites, true);
             gpu.Resource(1, atlas);
             gpu.Draw(spriteVS, spritePS, count, true);
@@ -124,8 +187,8 @@ namespace Sakura.Rendering
                 scanlines[i + 7] = painter.Glint;
             }
 
-            gpu.Upload(waves, state.Lake.Heights);
-            gpu.Upload(rows, scanlines);
+            gpu.Stream(waves, state.Lake.Heights, state.Lake.Heights.Length);
+            gpu.Stream(rows, scanlines, scanlines.Length);
             gpu.Target(strip.Target, Ground / scale - Shore / scale);
             gpu.Resource(2, scene);
             gpu.Resource(3, background);
@@ -142,11 +205,6 @@ namespace Sakura.Rendering
 
         public override void Draw(World state)
         {
-            if (skyChanged)
-            {
-                gpu.Upload(background, sky);
-                skyChanged = false;
-            }
             gpu.CopyImage(scene, background);
             gpu.Target(scene.Target, heightPixels);
             if (painter.Night > .01) Stars(state.Time);
@@ -154,7 +212,7 @@ namespace Sakura.Rendering
             {
                 double x, y;
                 state.Tree.Position(n, out x, out y);
-                Sprite((int)(x / scale + .5), (int)(y / scale + .5), flowers[n].Ink, flowers[n].Slot);
+                Sprite((int)(x / scale + .5), (int)(y / scale + .5), flowers[n].Ink, slots[flowers[n].Slot] - 1);
             }
             Flush();
             Lake(state);

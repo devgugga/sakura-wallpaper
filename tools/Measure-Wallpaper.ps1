@@ -36,7 +36,16 @@ if (-not $desktop) { throw 'No running desktop wallpaper with frame counters fou
 $start = [Sakura.Monitor]::Frames($desktop.Id)
 $cpu = $desktop.TotalProcessorTime.TotalSeconds
 $timer = [Diagnostics.Stopwatch]::StartNew()
-Start-Sleep -Seconds $Seconds
+$sum = 0.0
+$peak = 0L
+for ($i = 0; $i -lt $Seconds; $i++) {
+    $delay = [Math]::Max(1, [int](($i + 1) * 1000 - $timer.Elapsed.TotalMilliseconds))
+    Start-Sleep -Milliseconds $delay
+    $desktop.Refresh()
+    $resident = $desktop.WorkingSet64
+    $sum += $resident
+    $peak = [Math]::Max($peak, $resident)
+}
 $desktop.Refresh()
 $elapsed = $timer.Elapsed.TotalSeconds
 $used = $desktop.TotalProcessorTime.TotalSeconds - $cpu
@@ -50,5 +59,7 @@ if ($frames -lt 7.9 * $elapsed) { Write-Warning 'Low frame count. Check for wind
     Frames = $frames
     FPS = [Math]::Round($frames / $elapsed, 2)
     CPUPercent = [Math]::Round(100 * $used / $elapsed / [Environment]::ProcessorCount, 2)
+    MeanWorkingSetMiB = [Math]::Round($sum / $Seconds / 1MB, 1)
+    SampledPeakMiB = [Math]::Round($peak / 1MB, 1)
     WorkingSetMiB = [Math]::Round($desktop.WorkingSet64 / 1MB, 1)
 }

@@ -121,14 +121,34 @@ namespace Sakura.Rendering
 
         // Blend a coarse continuous sky at native resolution. The terrain is a
         // second pass so a rising disk slips behind the actual jagged ridgeline.
-        public void Paint(int[] target, Ephemeris sky)
+        int firstRow, endRow;
+        public void Begin(Ephemeris sky)
         {
             Palette(sky);
             Atmosphere();
-            int span = Step / scale;
-            for (int y = 0; y < World.Shore; y += scale)
+        }
+
+        // All coordinates stay in world space until indexing the current band.
+        // On Direct3D the static layer is added by the background shader.
+        public void Paint(int[] target, Ephemeris sky, int first, int count, int[] original)
+        {
+            firstRow = first;
+            endRow = first + count;
+            int horizon = (World.Shore + scale - 1) / scale;
+            if (endRow > horizon)
             {
-                int line = (y / scale) * width, k = y / Step * Columns;
+                int start = Math.Max(first, horizon);
+                int length = (endRow - start) * width;
+                if (original == null)
+                    Array.Clear(target, (start - first) * width, length);
+                else
+                    Array.Copy(original, start * width, target, (start - first) * width, length);
+            }
+            if (first >= horizon) return;
+            int span = Step / scale;
+            for (int y = first * scale; y < Math.Min(endRow, horizon) * scale; y += scale)
+            {
+                int line = (y / scale - first) * width, k = y / Step * Columns;
                 int f = (y % Step) * 256 / Step;
                 for (int c = 0; c < Columns; c++)
                     blendRow[c] = Lerp(field[k + c], field[k + c + Columns], f);
@@ -145,18 +165,21 @@ namespace Sakura.Rendering
                 Disk(target, sky, true);
             if (Night < .999)
                 Disk(target, sky, false);
-            Terrain(target);
+            Terrain(target, original);
         }
 
         void Mark(int[] data, int x, int y, int ch, int ink, double amount)
         {
             if (x < 24 || x >= World.Width - 24 || y < 24 || y > World.Shore - 24 || amount < .02)
                 return;
-            int center = y / scale * width + x / scale;
+            int row = y / scale;
+            if (row + 12 < firstRow || row - 12 >= endRow) return;
+            int center = (row - firstRow) * width + x / scale;
             int color = Rgb.Color(ink, amount);
             foreach (var dot in art.Character(ch))
             {
                 int k = center + dot.Offset;
+                if ((uint)k >= (uint)data.Length) continue;
                 data[k] = Rgb.Add(data[k], Rgb.Mul(color, dot.Alpha));
             }
         }
@@ -168,10 +191,12 @@ namespace Sakura.Rendering
                 for (int n = 1; n < 3500; n++)
                 {
                     int x = (int)(World.Width * Hash(n * 21)), y = (int)(850 * Hash(n * 13 + 1));
+                    if (y / scale + 12 < firstRow || y / scale - 12 >= endRow) continue;
                     double s = Hash(n * 15 + 3), b = Night * (.13 + .73 * s * s) * Smooth(0, 530, x);
-                    int k = y / scale * width + x / scale;
+                    int k = (y / scale - firstRow) * width + x / scale;
                     int ink = n % 8 == 0 ? 0xffcebe : 0xc0eaff;
-                    target[k] = Rgb.Add(target[k], Rgb.Color(ink, b));
+                    if ((uint)k < (uint)target.Length)
+                        target[k] = Rgb.Add(target[k], Rgb.Color(ink, b));
                     if (s > .87)
                         Mark(target, x, y, '+', ink, b * .67);
                 }
@@ -179,7 +204,9 @@ namespace Sakura.Rendering
 
             if (Night < 1)
             {
-                for (int j = 3; j < Rows - 2; j++)
+                int start = Math.Max(3, (firstRow - 12) * scale / Step);
+                int end = Math.Min(Rows - 2, (endRow + 12) * scale / Step + 1);
+                for (int j = start; j < end; j++)
                     for (int i = 3; i < Columns - 3; i++)
                     {
                         int k = j * Columns + i;
@@ -193,6 +220,7 @@ namespace Sakura.Rendering
         {
             double r = lunar ? 141 : 131 - 34 * day;
             double cx = lunar ? MoonX : sunX, cy = lunar ? MoonY : sunY;
+            if (cy + 160 < firstRow * scale || cy - 160 > endRow * scale) return;
             double visible = lunar ? Night : 1 - Night;
             int edge = (int)Math.Ceiling(r + 2);
             int side = sky.Waxing != sky.Southern ? 1 : -1;
@@ -200,7 +228,7 @@ namespace Sakura.Rendering
             for (int j = -edge; j <= edge; j += scale)
             {
                 int y = (int)cy + j;
-                if (y < 0 || y >= World.Shore)
+                if (y < firstRow * scale || y >= endRow * scale || y >= World.Shore)
                     continue;
                 for (int i = -edge; i <= edge; i += scale)
                 {
@@ -218,7 +246,7 @@ namespace Sakura.Rendering
                     else
                         color = Mix(Mix(0xff7c22, 0xffe082, Smooth(1, -1, v)), 0xfff1ae, day);
                     color = Mix(color, lunar ? 0xd5ffff : 0xfffee5, lit * Smooth(r - 3, r, distance));
-                    int k = y / scale * width + ((int)cx + i) / scale;
+                    int k = (y / scale - firstRow) * width + ((int)cx + i) / scale;
                     target[k] = Mix(target[k], color, visible * Smooth(r + 1, r - 1, distance));
                 }
             }
@@ -236,36 +264,44 @@ namespace Sakura.Rendering
                 }
         }
 
-        void Terrain(int[] target)
+        void Terrain(int[] target, int[] original)
         {
-            int[] original = art.Background;
+            int stop = Math.Min(World.Shore, endRow * scale);
             for (int x = 0; x < World.Width; x += scale)
             {
                 int crest = World.Shore;
                 for (int layer = 0; layer < 4; layer++)
                     crest = Math.Min(crest, art.Ridges[layer * World.Width + x]);
-                int k = x / scale;
-                for (int y = 0; y < crest; y += scale, k += width)
+                int start = Math.Max(firstRow, (crest + scale - 1) / scale);
+                if (original != null)
                 {
-                    int c = original[k];
-                    if (c != 0)
-                        target[k] = Rgb.Add(target[k], c);
+                    for (int row = firstRow; row < Math.Min(start, endRow); row++)
+                    {
+                        int c = original[row * width + x / scale];
+                        int dest = (row - firstRow) * width + x / scale;
+                        if (c != 0) target[dest] = Rgb.Add(target[dest], c);
+                    }
                 }
-
+                if (start * scale >= stop) continue;
+                int k = (start - firstRow) * width + x / scale;
+                if (Night == 1)
+                {
+                    for (int y = start * scale; y < stop; y += scale, k += width)
+                        target[k] = original == null ? 0 : original[k + firstRow * width];
+                    continue;
+                }
                 double valley = Math.Exp(-Math.Pow((x - sunX) / 643, 2));
-                for (int y = (crest + scale - 1) / scale * scale; y < World.Shore; y += scale, k += width)
+                for (int y = start * scale; y < stop; y += scale, k += width)
                 {
                     int layer = 3;
                     while (layer > 0 && y < art.Ridges[layer * World.Width + x])
                         layer--;
                     double depth = 1 - layer * .28;
                     double hazeGain = (1 - Night) * depth * (.19 + .56 * valley) * (.75 + .25 * Smooth(360, 850, y));
-                    target[k] = Rgb.Add(original[k], Rgb.Color(haze, hazeGain));
+                    int tint = Rgb.Color(haze, hazeGain);
+                    target[k] = original == null ? tint : Rgb.Add(original[k + firstRow * width], tint);
                 }
             }
-
-            int start = ((World.Shore + scale - 1) / scale) * width;
-            Array.Copy(original, start, target, start, original.Length - start);
         }
     }
 }

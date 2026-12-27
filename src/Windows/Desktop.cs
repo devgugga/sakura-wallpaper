@@ -163,11 +163,10 @@ namespace Sakura.Windows
             if (raised && !Native.SetLayeredWindowAttributes(hwnd, 0, 255, 2))
                 throw new Exception("Camada indisponível.");
             InitializeRenderer();
-            wallpaper.Frame(0);
             if (testing)
                 return;
             if (!preview)
-                Present();
+                Render(0);
             if (preview)
                 Native.ShowWindow(hwnd, 5);
             else if (!Native.SetWindowPos(hwnd, raised ? view : Z, origin.x, origin.y, w, h, 0x50))
@@ -308,19 +307,24 @@ namespace Sakura.Windows
             UseCpu();
         }
 
-        static void Present()
+        static void Render(double elapsed)
         {
-            if (gpu != null)
+            try
             {
-                try { gpu.Present(); }
-                catch (ExternalException)
-                {
-                    if (testing) throw;
-                    // Device removal or driver reset. Preserve the running world.
-                    UseCpu();
-                    wallpaper.Frame(0);
-                }
+                if (refresh || !overrideUtc.HasValue)
+                    renderer.SetTime(overrideUtc ?? DateTime.UtcNow, refresh);
+                wallpaper.Frame(elapsed);
+                if (gpu != null) gpu.Present();
             }
+            catch (ExternalException)
+            {
+                if (testing || gpu == null) throw;
+                // Both texture mapping and presentation can report device loss.
+                // Repaint the current state without advancing the simulation twice.
+                UseCpu();
+                wallpaper.Frame(0);
+            }
+            refresh = false;
             if (gpu == null) Blit();
             // A read-only diagnostic for sampling cadence without logging each frame.
             presented++;
@@ -394,22 +398,14 @@ namespace Sakura.Windows
                     check = now + .65;
                 }
 
-                if (refresh)
-                {
-                    renderer.SetTime(overrideUtc ?? DateTime.UtcNow, true);
-                    dirty = true;
-                    refresh = false;
-                }
-
                 if (hidden || paused)
                 {
                     last = now;
                     next = now;
                     lastX = -1;
-                    if (!hidden && dirty)
+                    if (!hidden && (dirty || refresh))
                     {
-                        wallpaper.Frame(0);
-                        Present();
+                        Render(0);
                         dirty = false;
                     }
 
@@ -425,18 +421,15 @@ namespace Sakura.Windows
                     {
                         tourSeconds += Math.Min(.18, now - last);
                         overrideUtc = tour.At(tourSeconds);
-                        renderer.SetTime(overrideUtc.Value, true);
+                        refresh = true;
                         if (tourSeconds >= DayTour.Duration)
                             tour = null;
                     }
-                    else if (!overrideUtc.HasValue)
-                        renderer.SetTime(DateTime.UtcNow);
                     if (testing)
                         wallpaper.MovePointer(1750, frames % 2 == 0 ? 510 : 1200, 130, 14);
-                    wallpaper.Frame(now - last);
+                    Render(now - last);
                     last = now;
                     frames++;
-                    Present();
                     dirty = false;
                     int rate = preview || now < interactiveUntil ? Wallpaper.FramesPerSecond : IdleFramesPerSecond;
                     next = Math.Max(next + 1.0 / rate, now + .015);

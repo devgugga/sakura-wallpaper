@@ -56,7 +56,7 @@ The script uses the MSBuild and C# compiler bundled with .NET Framework. It comp
 
 For a longer run, use `.\Build.ps1 -Stress -Benchmark -WindowTest`. The window test opens a hidden window without attaching to the desktop. Benchmark times cover the CPU renderer and exclude Windows composition. On a PC with Direct3D feature level 11.0 or newer, add `-GpuTest` to verify hardware rendering against the CPU reference.
 
-To measure a running wallpaper, leave the desktop visible and run `.\tools\Measure-Wallpaper.ps1`. It reports the backend, frame count, process CPU usage as a percentage of the whole machine, and resident memory after one minute. A covered desktop can pause rendering.
+To measure a running wallpaper, leave the desktop visible and run `.\tools\Measure-Wallpaper.ps1`. It reports the backend, frame count, process CPU usage as a percentage of the whole machine, and resident memory sampled once per second for a minute. A covered desktop can pause rendering.
 
 ## Roadmap
 

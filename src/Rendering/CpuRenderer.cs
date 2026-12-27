@@ -6,10 +6,26 @@ namespace Sakura.Rendering
     public sealed class CpuRenderer : SceneRenderer
     {
         public readonly int[] Pixels;
+        readonly int[] sky, terrain;
 
         public CpuRenderer(Landscape landscape, int seed) : base(landscape, seed)
         {
             Pixels = new int[width * heightPixels];
+            sky = new int[width * (Ground / scale)];
+            terrain = new int[sky.Length];
+            landscape.ReadTerrain(terrain, null);
+            SetTime(DateTime.UtcNow);
+        }
+
+        public override bool IsWater(int x, int y)
+        {
+            return y >= Ground || (y >= Shore && sky[y / scale * width + x / scale] == 0);
+        }
+
+        internal override void PaintSky(Ephemeris time)
+        {
+            painter.Begin(time);
+            painter.Paint(sky, time, 0, Ground / scale, terrain);
         }
 
         public override void Draw(World state)

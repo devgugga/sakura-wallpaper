@@ -56,7 +56,7 @@ internal static class CompileShaders
                     string constants = "#define SCALE " + scale + "\n#define SHORE " + World.Shore +
                         "\n#define GROUND " + World.Ground + "\n";
                     byte[] source = Encoding.UTF8.GetBytes(constants + program);
-                    foreach (var entry in new[] { "SpriteVS", "SpritePS", "ScreenVS", "ShorePS", "LakePS" })
+                    foreach (var entry in new[] { "SpriteVS", "SpritePS", "ScreenVS", "BackgroundPS", "ShorePS", "LakePS" })
                         shaders.AddResource(entry + scale, Compile(source, entry));
                 }
             }

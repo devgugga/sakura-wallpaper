@@ -7,6 +7,14 @@ Texture2D<float> wave : register(t4);
 Texture2D<float4> rows : register(t5);
 Texture2D<float4> shoreline : register(t6);
 
+// Composite the cached terrain and the current light field once per sky update.
+// BGRA8 render targets saturate each channel, matching Rgb.Add on the CPU.
+float4 BackgroundPS(float4 position : SV_Position) : SV_Target
+{
+    int2 p = int2(position.xy);
+    return float4(scene[p].rgb + sky[p].rgb, 1);
+}
+
 float3 rgb(uint ink)
 {
     return float3((ink >> 16) & 255, (ink >> 8) & 255, ink & 255);
@@ -25,7 +33,7 @@ Sprite SpriteVS(uint vertex : SV_VertexID, uint id : SV_InstanceID)
     Sprite s;
     s.data = instances[cell];
     s.shape = instances[cell + int2(1, 0)];
-    float radius = s.data.w >= 0 ? 12 : -s.data.w;
+    float radius = s.data.w >= 0 ? s.shape.x : -s.data.w;
     float2 corner = float2(vertex == 1 || vertex >= 4, vertex == 2 || vertex == 3 || vertex == 5);
     float2 pos = s.data.xy - radius + corner * (2 * radius + 1);
     s.position = float4(pos * float2(2.0 / 2560, -2.0 / 1440) * SCALE + float2(-1, 1), 0, 1);
@@ -39,8 +47,9 @@ float4 SpritePS(Sprite s) : SV_Target
     int slot = (int)s.data.w;
     if (slot >= 0)
     {
-        int2 tile = int2(slot & 63, slot >> 6) * 25;
-        float a = atlas[tile + 12 + offset];
+        int radius = (int)s.shape.x;
+        int2 tile = int2(slot & 63, slot >> 6) * (radius * 2 + 1);
+        float a = atlas[tile + radius + offset];
         if (a == 0) discard;
         a += 1;
         return float4(floor(ink * a / 256) / 255, floor(a * 2 / 5) / 256);
@@ -82,8 +91,8 @@ float4 water(int2 p, bool upper)
     int2 k = int2(cell + 1, 1 + (uint)j / 3u);
     float gx = wave[k + int2(1, 0)] - wave[k - int2(1, 0)];
     float gy = wave[k + int2(0, 1)] - wave[k - int2(0, 1)];
-    int4 row = int4(rows[int2(0, j)]);
-    int4 lighting = int4(rows[int2(1, j)]);
+    int4 row = int4(rows[int2(j * 2, 0)]);
+    int4 lighting = int4(rows[int2(j * 2 + 1, 0)]);
     int dx = row.x;
     int mix = j < GROUND - SHORE ? 0 : (int)((uint)clamp(717 - abs(x - 1788), 0, 265) * 256u / 265u);
     int sx = clamp(x + dx + (int)(28 * gx), 0, 2560 - 8);

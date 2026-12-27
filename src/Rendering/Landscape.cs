@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Collections.Generic;
 using Sakura.Domain;
 
 namespace Sakura.Rendering
@@ -8,7 +7,13 @@ namespace Sakura.Rendering
     public sealed class Landscape
     {
         public readonly int Width, Height, Scale;
-        internal readonly int[] Background;
+        readonly string file;
+        readonly long terrainOffset;
+        readonly Wood[] wood;
+        struct Wood
+        {
+            public int Origin, Ink, Slot;
+        }
         internal readonly short[] Ridges = new short[World.Width * 4];
         internal Pixel[] Character(int ch)
         {
@@ -32,24 +37,29 @@ namespace Sakura.Rendering
         readonly Pixel[][] atlas = new Pixel[128 * 16][];
         public Landscape(string file, bool eco)
         {
+            this.file = Path.GetFullPath(file);
             Scale = eco ? 2 : 1;
             Width = World.Width / Scale;
             Height = World.Height / Scale;
-            Background = new int[Width * (World.Ground / Scale)];
             using (var reader = new BinaryReader(File.OpenRead(file)))
             {
                 if (reader.ReadInt32() != 0x534B5202)
                     throw new InvalidDataException("Unsupported landscape version.");
                 for (int i = 0; i < Ridges.Length; i++)
                     Ridges[i] = reader.ReadInt16();
-                LoadSky(reader);
+                terrainOffset = reader.BaseStream.Position;
+                reader.BaseStream.Seek(World.Width * World.Ground * 4, SeekOrigin.Current);
+                var tile = new double[25 * 25];
                 for (int c = 33; c <= 126; c++)
-                    BuildType(reader, c);
+                    BuildType(reader, c, tile);
                 int count = reader.ReadInt32();
                 if (count < 1 || count > 100000)
                     throw new InvalidDataException("Invalid tree size.");
-                var anchors = new List<Blossom>();
-                var flowers = new List<Stamp>();
+                int flowerCount = CountFlowers(reader.BaseStream, count);
+                Anchors = new Blossom[flowerCount];
+                Flowers = new Stamp[flowerCount];
+                wood = new Wood[count - flowerCount];
+                int next = 0, branch = 0;
                 for (int index = 0; index < count; index++)
                 {
                     float x = reader.ReadSingle(), y = reader.ReadSingle();
@@ -70,59 +80,88 @@ namespace Sakura.Rendering
                     };
                     if (flower)
                     {
-                        flowers.Add(stamp);
-                        anchors.Add(new Blossom(x, y));
+                        Flowers[next] = stamp;
+                        Anchors[next++] = new Blossom(x, y);
                     }
                     else
                     {
-                        // The trunk and branches are rigid. Composite once, never per frame.
                         int origin = (int)(x / Scale + .5) + (int)(y / Scale + .5) * Width;
-                        foreach (Pixel p in stamp.Dots)
-                        {
-                            int dest = origin + p.Offset;
-                            if ((uint)dest < (uint)Background.Length)
-                                Background[dest] = Rgb.Add(Background[dest], Rgb.Mul(stamp.Ink, p.Alpha));
-                        }
+                        wood[branch++] = new Wood { Origin = origin, Slot = slot, Ink = stamp.Ink };
                     }
                 }
-
-                Anchors = anchors.ToArray();
-                Flowers = flowers.ToArray();
             }
         }
 
-        void LoadSky(BinaryReader reader)
+        static void ReadFully(Stream stream, byte[] bytes, int size)
         {
-            if (Scale == 2)
+            for (int used = 0; used < size;)
             {
-                int[] pair = new int[5120];
-                byte[] buffer = new byte[20480];
-                for (int y = 0; y < World.Ground / Scale; y++)
+                int n = stream.Read(bytes, used, size - used);
+                if (n == 0) throw new EndOfStreamException();
+                used += n;
+            }
+        }
+
+        // Version 2 ends each record with the flower flag. A small sequential
+        // scan lets us allocate each array once, without large temporary lists.
+        static int CountFlowers(Stream stream, int count)
+        {
+            const int stride = 26, batch = 256;
+            long start = stream.Position;
+            byte[] bytes = new byte[stride * batch];
+            int flowers = 0;
+            for (int i = 0; i < count; i += batch)
+            {
+                int size = Math.Min(batch, count - i) * stride;
+                ReadFully(stream, bytes, size);
+                for (int k = stride - 1; k < size; k += stride)
+                    if (bytes[k] != 0) flowers++;
+            }
+            stream.Position = start;
+            return flowers;
+        }
+
+        // Stream the static terrain once per renderer. A band owns the pixels
+        // inside its rows, including any glyphs crossing from a neighboring band.
+        internal void ReadTerrain(int[] band, Action<int, int> consume)
+        {
+            int rows = band.Length / Width;
+            int height = World.Ground / Scale;
+            byte[] bytes = new byte[World.Width * Scale * 4];
+            int[] pair = Scale == 2 ? new int[World.Width * 2] : null;
+            using (var stream = File.OpenRead(file))
+            {
+                stream.Position = terrainOffset;
+                for (int first = 0; first < height; first += rows)
                 {
-                    int used = 0;
-                    while (used < buffer.Length)
+                    int count = Math.Min(rows, height - first);
+                    for (int y = 0; y < count; y++)
                     {
-                        int n = reader.Read(buffer, used, buffer.Length - used);
-                        if (n == 0)
-                            throw new EndOfStreamException();
-                        used += n;
+                        ReadFully(stream, bytes, bytes.Length);
+                        if (Scale == 1)
+                            Buffer.BlockCopy(bytes, 0, band, y * Width * 4, bytes.Length);
+                        else
+                        {
+                            Buffer.BlockCopy(bytes, 0, pair, 0, bytes.Length);
+                            for (int x = 0; x < World.Width; x += 2)
+                                band[y * Width + x / 2] = Half(Half(pair[x], pair[x + 1]),
+                                    Half(pair[World.Width + x], pair[World.Width + x + 1]));
+                        }
                     }
 
-                    Buffer.BlockCopy(buffer, 0, pair, 0, buffer.Length);
-                    for (int x = 0; x < 2560; x += 2)
-                        Background[y * Width + x / 2] = Half(Half(pair[x], pair[x + 1]), Half(pair[2560 + x], pair[2561 + x]));
-                }
-            }
-            else
-            {
-                byte[] chunk = new byte[32768];
-                for (int pos = 0; pos < Background.Length * 4;)
-                {
-                    int n = reader.Read(chunk, 0, Math.Min(chunk.Length, Background.Length * 4 - pos));
-                    if (n <= 0)
-                        throw new EndOfStreamException();
-                    Buffer.BlockCopy(chunk, 0, Background, pos, n);
-                    pos += n;
+                    int limit = count * Width;
+                    foreach (var glyph in wood)
+                    {
+                        int origin = glyph.Origin - first * Width;
+                        if (origin < -13 * Width || origin >= limit + 13 * Width) continue;
+                        foreach (var p in atlas[glyph.Slot])
+                        {
+                            int dest = origin + p.Offset;
+                            if ((uint)dest < (uint)limit)
+                                band[dest] = Rgb.Add(band[dest], Rgb.Mul(glyph.Ink, p.Alpha));
+                        }
+                    }
+                    if (consume != null) consume(first, count);
                 }
             }
         }
@@ -133,7 +172,7 @@ namespace Sakura.Rendering
         }
 
         // Precompute rotated glyph shapes. Each point contains only an offset and coverage.
-        void BuildType(BinaryReader input, int c)
+        void BuildType(BinaryReader input, int c, double[] tile)
         {
             int n = input.ReadInt32();
             if (n < 0 || n > 320)
@@ -146,7 +185,6 @@ namespace Sakura.Rendering
                 a[j] = input.ReadSingle();
             }
 
-            var tile = new double[25 * 25];
             for (int k = 0; k < 16; k++)
             {
                 double cs = 1.07 / Scale * Math.Cos((k - 7.5) / 8), sn = 1.07 / Scale * Math.Sin((k - 7.5) / 8);

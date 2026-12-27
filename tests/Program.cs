@@ -183,8 +183,13 @@ namespace Sakura.Tests
             using (var window = new System.Windows.Forms.Form())
             using (var gpu = new GpuRenderer(art, Seed, window.Handle))
             {
+                for (int y = World.Shore; y < World.Ground; y++)
+                    for (int x = 0; x < World.Width; x++)
+                        Require(cpu.IsWater(x, y) == gpu.IsWater(x, y), "GPU island mask mismatch.");
+
                 var date = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Utc);
-                foreach (int hour in new[] { 1, 9, 15, 21 })
+                // Low light and the two transitions exercise disk and glyph edges across bands.
+                foreach (double hour in new[] { 1, 7.9, 8.3, 9, 15, 21, 21.85, 22.2 })
                 {
                     for (int i = 0; i < 370; i++) world.Step();
                     world.TouchFlowers(1830, 410, 100, 40);

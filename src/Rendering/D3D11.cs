@@ -55,6 +55,13 @@ namespace Sakura.Rendering
         delegate void SetShader(IntPtr self, IntPtr shader, IntPtr instances, int count);
         delegate void DrawInstanced(IntPtr self, int vertices, int instances, int start, int offset);
         delegate void Update(IntPtr self, IntPtr texture, int index, IntPtr box, IntPtr data, int pitch, int slice);
+        [StructLayout(LayoutKind.Sequential)]
+        struct Box
+        {
+            public int Left, Top, Front, Right, Bottom, Back;
+        }
+
+        delegate void CopyRegion(IntPtr self, IntPtr dest, int index, int x, int y, int z, IntPtr src, int subresource, ref Box box);
         delegate void Copy(IntPtr self, IntPtr dest, IntPtr source);
 
         Swap swap;
@@ -65,6 +72,11 @@ namespace Sakura.Rendering
         SetShader vs, ps;
         DrawInstanced draw;
         Update update;
+        CopyRegion copyRegion;
+        Map map;
+        Unmap unmap;
+        IntPtr stagingBand;
+        int bandRows;
         Copy copy;
 
         // Slots from IDXGISwapChain, ID3D11Device and ID3D11DeviceContext.
@@ -115,6 +127,9 @@ namespace Sakura.Rendering
             ps = Method<SetShader>(context, 9);
             draw = Method<DrawInstanced>(context, 21);
             update = Method<Update>(context, 48);
+            copyRegion = Method<CopyRegion>(context, 46);
+            map = Method<Map>(context, 14);
+            unmap = Method<Unmap>(context, 15);
             copy = Method<Copy>(context, 47);
             Method<Topology>(context, 24)(context, 4); // Triangle list
 
@@ -150,7 +165,7 @@ namespace Sakura.Rendering
         internal sealed class Image
         {
             public IntPtr Texture, Resource, Target;
-            public int Pitch, Bytes;
+            public int Width, Pitch, Bytes;
         }
 
         TextureDesc Describe(int w, int h, int format)
@@ -158,17 +173,42 @@ namespace Sakura.Rendering
             return new TextureDesc { Width = w, Height = h, Format = format, Samples = 1, Mips = 1, Layers = 1 };
         }
 
-        public Image Texture(int w, int h, int format = Bgra, bool target = false)
+        public Image Texture(int w, int h, int format = Bgra, bool target = false, bool dynamic = false)
         {
             TextureDesc desc = Describe(w, h, format);
             desc.Bind = target ? 0x28 : 8;
+            if (dynamic)
+            {
+                desc.Usage = 2;
+                desc.Access = 0x10000;
+            }
             int pitch = w * (format == Float4 ? 16 : format == R8UInt ? 1 : 4);
-            var image = new Image { Pitch = pitch, Bytes = pitch * h };
+            var image = new Image { Width = w, Pitch = pitch, Bytes = pitch * h };
             Check(Method<CreateTexture>(device, 5)(device, ref desc, IntPtr.Zero, out image.Texture));
             Own(image.Texture);
             image.Resource = View(image.Texture, false);
             if (target) image.Target = View(image.Texture, true);
             return image;
+        }
+
+        public void Stream(Image dest, float[] data, int count)
+        {
+            if (count <= 0 || count > data.Length || count > dest.Bytes / 4)
+                throw new ArgumentOutOfRangeException("count");
+            Mapped mapped;
+            Check(map(context, dest.Texture, 0, 4, 0, out mapped));
+            try
+            {
+                if (mapped.Pitch == dest.Pitch)
+                    Marshal.Copy(data, 0, mapped.Data, count);
+                else
+                {
+                    int stride = dest.Pitch / 4;
+                    for (int i = 0, row = 0; i < count; i += stride, row++)
+                        Marshal.Copy(data, i, IntPtr.Add(mapped.Data, row * mapped.Pitch), Math.Min(stride, count - i));
+                }
+            }
+            finally { unmap(context, dest.Texture, 0); }
         }
 
         public void Upload(Image dest, Array data)
@@ -180,6 +220,38 @@ namespace Sakura.Rendering
                 update(context, dest.Texture, 0, IntPtr.Zero, pin.AddrOfPinnedObject(), dest.Pitch, 0);
             }
             finally { pin.Free(); }
+        }
+
+        // Keep a bounded transfer surface instead of queuing a full frame of
+        // UpdateSubresource data on every sky change.
+        public void UploadRows(Image dest, int[] data, int first, int count)
+        {
+            if (dest.Width != width || dest.Pitch != width * 4 || first < 0 || count < 1 ||
+                count > data.Length / width || first > dest.Bytes / dest.Pitch - count)
+                throw new ArgumentOutOfRangeException("count");
+            if (stagingBand == IntPtr.Zero)
+            {
+                bandRows = data.Length / width;
+                var desc = Describe(width, bandRows, Bgra);
+                desc.Usage = 3;
+                desc.Access = 0x10000;
+                Check(Method<CreateTexture>(device, 5)(device, ref desc, IntPtr.Zero, out stagingBand));
+                Own(stagingBand);
+            }
+            if (count > bandRows) throw new ArgumentOutOfRangeException("count");
+            Mapped mapped;
+            Check(map(context, stagingBand, 0, 2, 0, out mapped));
+            try
+            {
+                if (mapped.Pitch == dest.Pitch)
+                    Marshal.Copy(data, 0, mapped.Data, width * count);
+                else
+                    for (int y = 0; y < count; y++)
+                        Marshal.Copy(data, y * width, IntPtr.Add(mapped.Data, y * mapped.Pitch), width);
+            }
+            finally { unmap(context, stagingBand, 0); }
+            var box = new Box { Right = width, Bottom = count, Back = 1 };
+            copyRegion(context, dest.Texture, 0, 0, first, 0, stagingBand, 0, ref box);
         }
 
         public void CopyImage(Image dest, Image source)
