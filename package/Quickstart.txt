@@ -6,7 +6,9 @@ Select the globe to change language. "Watch the opening" previews the petal.
 "Apply to desktop" starts the selected scene. Esc skips the reveal.
 Weather is offline by default. Live uses Open-Meteo model data every 15 minutes.
 Use Windows location requests a single fix for the sky, seasons and Live weather.
-Only a rounded area (0.1 degree) is saved. Select Sao Paulo to clear it.
+Studio estimates the nearest city offline. Choose city also works without GPS.
+Studio saves the name, area, time zone, source and rounded point (0.1 degree).
+Choose city > Reset to Sao Paulo clears it. City data from GeoNames (see LICENSE).
 Live sends the selected area to https://open-meteo.com/ for non-commercial use.
 Adapted weather data licensed under https://creativecommons.org/licenses/by/4.0/
 Start with Windows uses a per-user logon task or a Startup shortcut.
@@ -21,7 +23,7 @@ Extract all files together before running.
 Preview.cmd opens a window. Space pauses it and Escape closes it.
 T plays a 30-second day tour. Keys 1-4 show dawn, noon, dusk and night.
 Left/right move 10 minutes. Up/down move one day. Home returns to live time.
-Solar times use Sao Paulo, Brazil. The moon shows the current phase in a fixed position.
+Solar times default to Sao Paulo, Brazil. The moon shows the current phase in a fixed position.
 Sakura.exe uses saved preferences. Detailed on the primary display is the default.
 Detailed targets 15 FPS on Direct3D even when using another monitor.
 Direct3D 11 is automatic. Use Sakura.exe --cpu to force software rendering.
@@ -39,8 +41,9 @@ feche o Studio e abra Configuracoes > Aplicativos > Aplicativos instalados.
 Use o globo para escolher o idioma e clique na versao no Studio instalado para atualizar.
 
 Em Clima, use Tempestade offline ou Ao vivo para consultar o Open-Meteo.
-Usar localizacao do Windows salva apenas a regiao arredondada (0,1 grau).
-Apenas Ao vivo envia a regiao selecionada. Sao Paulo apaga a regiao salva.
+Usar localizacao do Windows estima a cidade mais proxima. Escolher cidade funciona offline.
+O Studio salva nome, regiao, fuso, origem e coordenadas arredondadas (0,1 grau).
+Apenas Ao vivo envia a regiao. Escolher cidade > Restaurar Sao Paulo apaga a escolha.
 Iniciar com o Windows usa uma tarefa de logon ou um atalho de inicializacao.
 Em Monitores, escolha um monitor, Duplicar ou Estender.
 Para estender, alinhe os monitores em modo paisagem lado a lado no Windows.

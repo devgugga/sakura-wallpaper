@@ -65,7 +65,13 @@ Open [Weather in Studio](docs/weather.png). Try **Thunderstorm** at night in aut
 
 **Live** checks the selected region about every 15 minutes. Sakura translates [Open-Meteo](https://open-meteo.com/) model estimates into artistic rain, cloud cover, wind and gusts. The lightning is procedural. Snow and auroras remain seasonal illustrations. If a connection fails, the last reading expires after one hour and the weather fades to clear. Weather data adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The public API is for [non-commercial use](https://open-meteo.com/en/terms).
 
-**Use Windows location** requests one fix through Windows. Studio rounds the coordinates to 0.1° before saving the region in `Sakura.ini`. The exact fix stays out of the file and requests. Only Live sends the chosen region to Open-Meteo. Like any web request, this also exposes the connection’s IP address to the service. Use the button again after traveling. Select **São Paulo** to forget the saved region. If Windows can’t locate the device, the previous reference stays selected.
+**Use Windows location** requests a single fix. Studio estimates the nearest populated place within 60 km using an offline [GeoNames](https://www.geonames.org/) catalog. It can pick a neighboring town, especially with a coarse fix or a region saved by v0.7. If Windows cannot get a fix, the previous selection stays in place. Use the button again after traveling.
+
+**Choose city** works offline without location permission. Try `Santos, SP` or `Sao Paulo`. Select a result with the mouse or use the arrow keys and Enter. The change applies immediately and keeps your weather mode. **Reset to São Paulo** clears the saved selection.
+
+![Studio searching for Springfield by city, state and country](docs/cities.png)
+
+Studio saves the place name, area, time zone, source and coordinates rounded to 0.1° in `Sakura.ini`. The original Windows fix and search text stay out of the file and requests. Only Live sends the chosen region to Open-Meteo. Like any web request, this also exposes the connection’s IP address to the service. City data adapted from GeoNames under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Catalog and time zone credits](data/README.md).
 
 ## Displays
 
@@ -112,7 +118,7 @@ Open `Preview.cmd` from the portable edition and press <kbd>T</kbd>. Watch the f
 
 ![The same ASCII tree in morning light, at noon, at sunset and under the moon](docs/daylight.webp)
 
-Sakura uses the computer’s clock to calculate sunlight for **São Paulo, Brazil** (23.5505° S, 46.6333° W) by default. Choosing a Windows location also changes the sun, lunar orientation and seasonal hemisphere. The local calendar then follows the Windows time zone. The illuminated fraction of the Moon and its waxing or waning side follow the date. The Moon stays above the valley at night. Its position and tilt are artistic choices.
+Sakura uses the computer’s clock to calculate sunlight for **São Paulo, Brazil** (23.5505° S, 46.6333° W) by default. The selected location sets the sun, lunar orientation and seasonal hemisphere. The calendar uses the city’s time zone when available and falls back to the PC’s time zone for unidentified locations. The illuminated fraction of the Moon and its waxing or waning side follow the date. The Moon stays above the valley at night. Its position and tilt are artistic choices.
 
 <details>
 <summary><strong>Preview keyboard controls</strong></summary>

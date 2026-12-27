@@ -88,7 +88,9 @@ For new forces, start with a seeded test in [tests](../tests/Program.cs). Keep e
 
 [Weather](../src/Domain/Weather.cs) receives normalized conditions at the simulation boundary. The wind vector modulates the seeded breeze. Up to 920 drops and 192 short splash marks share the existing wave field. [Rain](../src/Rendering/Rain.cs) submits one instanced stroke per drop. The matching integer rasterizer keeps CPU and GPU coverage in sync. Reduced motion suppresses lightning. Run `Sakura.Proof.exe --rain` to render 22 seconds of scripted weather in autumn and summer using the same raw format as `--year`.
 
-Only an explicit Studio action starts the Windows location watcher. It disposes the watcher after a single lookup. The region stored in preferences contains tenths of a degree. Tests use synthetic positions, never the machine's actual location.
+Only an explicit Studio action starts the Windows location watcher. It disposes the watcher after a single lookup. The original fix is matched locally against the closest populated place within 60 km. Studio persists a point rounded to tenths of a degree with an optional city, region label, Windows zone and source. On opening Weather, Studio can estimate a label from the rounded point saved by v0.7. Tests use synthetic positions.
+
+[CityCatalog](../src/Studio/CityCatalog.cs) decompresses the [embedded data](../data/README.md) on a worker on first use. Only Studio loads it. [CityPicker](../src/Studio/CityPicker.cs) debounces text input and discards stale search completions. Manual selections and Windows fixes flow through the same settings path. Sky calculations use UTC and the rounded coordinates. Calendar dates and forced night use the selected time zone.
 
 The landscape builder stores four ridgelines with the terrain. SkyPainter shades the sky and disks behind those ridges, then caches the result. The water samples this same image. The clock enters through the Windows host. DayTour maps preview time to the two solar crossings and weights twilight more heavily.
 
