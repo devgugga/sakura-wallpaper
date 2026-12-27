@@ -72,6 +72,14 @@ The host schedules live sky changes after presentation so the refresh can run be
 
 SkyPainter builds a light mask from the projected blossom positions for each layout. The build no longer paints the glow into the terrain. Seasonal ridgelines and sky light are cached with the sky. The petal palette uses the last texel of the existing GPU scanline texture. [SeasonDetails](../src/Rendering/SeasonDetails.cs) reuses the particle batch for reeds, floating blooms, leaves, fireflies and snow.
 
+[Ecosystem](../src/Domain/Ecosystem.cs) belongs to the world. Before stepping, the application passes the season weights, horizontal stretch and interaction settings from the current renderer. The Studio reveal and Explorer host configure the same seeded state before advancing the opening clock. Each tick runs at 30 Hz, independently of the presentation rate.
+
+* Up to 192 floating leaves sample the existing wave grid. Local slopes, wind, pointer impulses and passing koi change their velocity. Another 84 leaves can rest on the island in tree-local coordinates. The oldest slot is reused when a pool wraps.
+* Buds and snow share 144 attachment sites on live glyphs. A brush can release up to 64 small clumps at a time. Ice grows back along 96 points on the lake edges.
+* [Wildlife](../src/Domain/Wildlife.cs) steers the school, drives insect flight and triggers pollination. Only the active seasons advance their animals. The [drawing pass](../src/Rendering/Wildlife.cs) reuses the glyph atlas and sprite batch on both backends. The canopy pass precedes reflection. Fish and drifting leaves follow it.
+
+The simulation stays in memory for the current process. No pointer history or scene files are written. The proof-only command `Sakura.Proof.exe --ecosystem` streams four six-second scenes with scripted pointer movement at 2560 × 1440 BGRA and 30 FPS.
+
 After building the proof executable, use `Sakura.Proof.exe --year` to stream sixteen seconds of 2560 × 1440 BGRA frames at 30 FPS. The calendar advances under a fixed moon so changes in the landscape are easy to see.
 
 ## Extending the scene

@@ -47,10 +47,14 @@ Open **Seasons** under the tree in Studio. Leave it on **Automatic** to follow t
 
 | Season | Look closely |
 | --- | --- |
-| Spring | Pink blossoms return in clusters. Wildflowers open on the banks. |
-| Summer | Reeds sway beside floating flowers. Fireflies cast short trails on the lake. |
-| Autumn | Copper leaves spin away from the thinning crown. The valley glows amber. |
-| Winter | Snow gathers on distant ridges. A pale aurora hangs above the exposed branches. |
+| Spring | Watch butterflies land on moving branches. Each bud opens at its own pace, a little faster after a visit. |
+| Summer | Move the pointer through the school of koi. Look for their wakes under the leaves and dragonflies darting above the lake. |
+| Autumn | Follow a leaf through the eddies. Some collect at the roots. Others drift on the waves for up to a minute. |
+| Winter | Brush the crown to shake loose a pocket of snow. Run the pointer along the icy edges and watch the frost return. |
+
+![Details from the running simulation showing butterflies, koi, fallen leaves and ice](docs/ecosystem.png)
+
+Turn on **pointer interaction** in Studio to try these gestures. The lake and tree keep their state through pauses, quality changes and display switches. Closing Sakura starts a fresh scene next time. The simulation keeps no activity log.
 
 These are artistic seasons. Snow and the aurora are part of the illustration. The scene needs no location access or weather service.
 
