@@ -4,6 +4,7 @@ https://github.com/devgugga/sakura-wallpaper
 Open Sakura.Studio.exe to explore the welcome sequence and settings.
 "Ver a transicao" previews the petal without changing the wallpaper.
 "Usar no desktop" starts the selected scene. Esc skips the reveal.
+Click the blossom in the system tray to reopen Studio. Right-click to freeze, resume or quit.
 Run Sakura-Setup.exe again to remove a per-user installation.
 
 Extract all files together before running.
@@ -11,7 +12,7 @@ Preview.cmd opens a window. Space pauses it and Escape closes it.
 T plays a 30-second day tour. Keys 1-4 show dawn, noon, dusk and night.
 Left/right move 10 minutes. Up/down move one day. Home returns to live time.
 Solar times use Sao Paulo, Brazil. The moon shows the current phase in a fixed position.
-Sakura.exe runs Detailed on the primary desktop.
+Sakura.exe uses saved preferences. Detailed on the primary display is the default.
 Detailed targets 15 FPS on Direct3D even when using another monitor.
 Direct3D 11 is automatic. Use Sakura.exe --cpu to force software rendering.
 Eco.cmd runs Eco. Use Stop.cmd before switching modes.
@@ -26,11 +27,14 @@ Abra Sakura.Studio.exe para explorar o Sakura e configurar o wallpaper.
 "Usar no desktop" aplica as escolhas. Para remover uma instalacao,
 abra Sakura-Setup.exe novamente e siga a opcao de remocao.
 
+Clique na flor da bandeja do Windows para abrir o Studio. Use o botao direito
+para congelar a animacao, retomar ou sair.
+
 Extraia todos os arquivos juntos.
 Preview.cmd abre uma janela. Espaco pausa e Esc fecha.
 T mostra o ciclo em 30 s. 1-4 selecionam amanhecer, meio-dia, entardecer e noite.
 Esquerda/direita mudam 10 min. Cima/baixo mudam um dia. Home volta ao tempo real.
-Sakura.exe inicia o modo detalhado no monitor principal.
+Sakura.exe usa as preferencias salvas. O padrao e Detalhado no monitor principal.
 O modo detalhado com Direct3D busca manter 15 FPS mesmo ao usar outro monitor.
 Direct3D 11 e automatico. Use Sakura.exe --cpu para renderizar pela CPU.
 Eco.cmd inicia o modo economico. Use Stop.cmd antes de trocar de modo.

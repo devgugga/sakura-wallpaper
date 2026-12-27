@@ -33,6 +33,8 @@ Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree]
 
 Open **Sakura Wallpaper** from the Start menu to change the frame rate, switch monitors, or toggle mouse interaction, petals, fireflies, stars and meteors. [Studio](docs/studio.png) saves changes to `Sakura.ini`. Close the panel and only the wallpaper keeps running.
 
+**Look for the blossom in the Windows system tray.** Click it to reopen Studio. Right-click to freeze the animation in place, resume it or quit Sakura. Windows may put the blossom under the hidden icons arrow.
+
 <details>
 <summary><strong>Portable edition, pause and removal</strong></summary>
 
@@ -117,7 +119,7 @@ Open [Sakura.sln](Sakura.sln) in Rider or Visual Studio. Start with the [archite
 .\Build.ps1 -Stress -Benchmark -WindowTest
 ```
 
-The benchmark covers CPU rendering and excludes Windows composition. The window tests exercise hidden previews, setup, shortcuts, startup opt-in, removal and the WPF opening in isolation. Add `-GpuTest` on Direct3D feature level 11.0 or newer to compare hardware rendering with the CPU reference.
+The benchmark covers CPU rendering and excludes Windows composition. The window tests exercise hidden previews, tray registration, setup, shortcuts, startup opt-in, removal and the first-frame signal between Studio and the wallpaper in isolation. Add `-GpuTest` on Direct3D feature level 11.0 or newer to compare hardware rendering with the CPU reference.
 
 The [opening animation](src/Studio/Reveal.cs) and [ASCII flower](src/Studio/Artwork.cs) are drawn in code. The demo above uses a simulated desktop and a fixed moonlit sky. During installation, the first ripple carries over into the live wallpaper.
 

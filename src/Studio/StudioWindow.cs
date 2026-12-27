@@ -24,6 +24,23 @@ namespace Sakura.Studio
         bool revealing, launch, started, testing;
         double entered, last, begin;
         long impact;
+        RevealGate gate;
+
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+        static extern bool SetProp(IntPtr hwnd,string key,IntPtr value);
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+        static extern IntPtr RemoveProp(IntPtr hwnd,string key);
+        void MarkSettings()
+        {
+            if (!testing && panel.Page==3 && !panel.Demo)
+                SetProp(new WindowInteropHelper(this).Handle,Preferences.StudioWindow,(IntPtr)1);
+        }
+
+        void ReleaseGate()
+        {
+            if (gate!=null) gate.Dispose();
+            gate=null;
+        }
         [DllImport("user32.dll")]
         static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
         [DllImport("user32.dll")]
@@ -62,6 +79,7 @@ namespace Sakura.Studio
             Loaded += delegate
             {
                 Place(false);
+                MarkSettings();
                 entered=clock.Elapsed.TotalSeconds;
                 heartbeat.Start();
                 if (panel.Setup && Install.Exists) Existing();
@@ -71,9 +89,18 @@ namespace Sakura.Studio
                     Choose("finish");
                 }));
             };
-            Closed += delegate { heartbeat.Stop(); };
+            Activated += delegate {
+                if (panel.Page==3 && !panel.Demo && !revealing)
+                {
+                    panel.Active=Install.OwnsWallpaper(folder);
+                    panel.LayoutControls();
+                    panel.InvalidateVisual();
+                }
+            };
+            Closed += delegate { heartbeat.Stop(); ReleaseGate(); };
             Closing += delegate(object sender,System.ComponentModel.CancelEventArgs e)
             {
+                RemoveProp(new WindowInteropHelper(this).Handle,Preferences.StudioWindow);
                 if (revealing && launch && !started)
                 {
                     try { Launch(0); }
@@ -127,6 +154,7 @@ namespace Sakura.Studio
         void Go(int page)
         {
             panel.Page=page;
+            MarkSettings();
             panel.Notice=null;
             panel.Enter=0;
             entered=clock.Elapsed.TotalSeconds;
@@ -186,6 +214,7 @@ namespace Sakura.Studio
                             Install.Start(folder,0);
                             panel.Active=true;
                             panel.Demo=false;
+                            MarkSettings();
                         }
                         panel.LayoutControls();
                         return;
@@ -251,6 +280,7 @@ namespace Sakura.Studio
             box.Width=ActualWidth;
             box.Height=ActualHeight;
             box.IsHitTestVisible=false;
+            curtain.Opacity=1;
             curtain.Visibility=Visibility.Visible;
             Place(true);
             Topmost=!testing;
@@ -259,6 +289,7 @@ namespace Sakura.Studio
 
         void Finish()
         {
+            ReleaseGate();
             revealing=false;
             Topmost=false;
             curtain.Visibility=Visibility.Collapsed;
@@ -298,14 +329,36 @@ namespace Sakura.Studio
                 }
                 box.Opacity=1-Art.Ease(t/.50);
                 curtain.Seconds=Math.Max(0,t);
-                if (launch && !started && t>=Reveal.Impact+2.65)
+                // Start once the lake covers the desktop, leaving time to build
+                // the renderer behind the moving camera on slower machines.
+                if (launch && !started && t>=Reveal.Impact+1.15)
                 {
-                    try { Launch(impact); }
-                    catch(Exception ex) { Finish(); MessageBox.Show(this,ex.Message,Title); return; }
+                    try
+                    {
+                        gate=new RevealGate(impact);
+                        Launch(impact);
+                    }
+                    catch(Exception ex)
+                    {
+                        launch=false;
+                        Finish();
+                        MessageBox.Show(this,ex.Message,Title);
+                        return;
+                    }
                 }
-                curtain.Opacity=1-Art.Ease((t-Reveal.Duration+.49)/.49);
+                double fade=gate==null ? (t-Reveal.Duration+RevealGate.FadeSeconds)/RevealGate.FadeSeconds
+                    : gate.Fade(t,Reveal.Duration);
+                curtain.Opacity=1-Art.Ease(fade);
                 curtain.InvalidateVisual();
-                if(t>=Reveal.Duration) Finish();
+                if (fade>=1) Finish();
+                else if (gate!=null && t>Reveal.Duration+8)
+                {
+                    // A failed launch must never leave a topmost overlay stuck.
+                    Finish();
+                    panel.Active=Install.OwnsWallpaper(folder);
+                    panel.Notice="A cena demorou a abrir.";
+                    panel.LayoutControls();
+                }
                 return;
             }
             panel.Time=now;

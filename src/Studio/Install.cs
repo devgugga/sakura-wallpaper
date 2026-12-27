@@ -138,6 +138,18 @@ namespace Sakura.Studio
                 var loaded=Preferences.Load(Home);
                 if (loaded.Touch || !loaded.Night || loaded.Fps!=24 || !AtLogin)
                     throw new IOException("Preferences check failed.");
+                // Exercise the actual process boundary without attaching to
+                // Explorer or signaling a running wallpaper on this machine.
+                long impact=DateTime.UtcNow.Ticks;
+                using (var gate=new RevealGate(impact))
+                using (var child=Process.Start(new ProcessStartInfo(Path.Combine(Home,"Sakura.exe"),
+                    "--check --cpu --arrival="+impact) { WorkingDirectory=Home, UseShellExecute=false }))
+                {
+                    if (!child.WaitForExit(10000) || child.ExitCode!=0)
+                        throw new IOException("Hidden wallpaper process failed.");
+                    gate.Fade(9,8);
+                    if (gate.Fade(10,8)!=1) throw new IOException("Desktop first-frame signal missing.");
+                }
                 Remove();
                 if (Exists || File.Exists(Menu) || AtLogin) throw new IOException("Removal check failed.");
             }

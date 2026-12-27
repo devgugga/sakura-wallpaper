@@ -280,9 +280,12 @@ namespace Sakura.Rendering
             draw(context, sprites ? 6 : 3, count, 0, 0);
         }
 
-        public void Present()
+        public bool Present()
         {
-            Check(swap(chain, 0, 0));
+            int result = swap(chain, 0, 0);
+            Check(result);
+            // DXGI_STATUS_OCCLUDED is not an error, but no frame was displayed.
+            return result == 0;
         }
 
         [StructLayout(LayoutKind.Sequential)]

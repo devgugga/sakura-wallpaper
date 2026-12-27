@@ -11,6 +11,7 @@ namespace Sakura.Application
         public bool Eco, Night, Reduced;
         public bool Touch = true, Petals = true, Fireflies = true, Stars = true;
         public int X, Y, Fps = 15;
+        public const string StudioWindow = "Sakura.Studio.Settings.v1";
         public const string Changed = @"Local\Sakura.Preferences.v1";
         public const string Stop = @"Local\Sakura.MoonlitBloom.Exit.v1";
 

@@ -220,7 +220,7 @@ namespace Sakura.Rendering
             Flush();
         }
 
-        public void Present() { gpu.Present(); }
+        public bool Present() { return gpu.Present(); }
         public int[] ReadBack() { return gpu.ReadBack(); }
         public void Dispose() { gpu.Dispose(); }
     }

@@ -245,6 +245,28 @@ namespace Sakura.Tests
             Console.WriteLine("Opening ripple and deterministic desktop handoff passed.");
         }
 
+        static void FirstFrameGate()
+        {
+            long id = DateTime.UtcNow.Ticks;
+            using (var gate = new RevealGate(id))
+            {
+                RevealGate.Presented(id - 1);
+                Require(gate.Fade(10, 8.65) == 0, "A stale signal exposed the desktop.");
+                RevealGate.Presented(id);
+                Require(gate.Fade(10.1, 8.65) == 0, "A late frame skipped the crossfade.");
+                double mid = gate.Fade(10.35, 8.65);
+                Require(mid > 0 && mid < 1 && gate.Fade(10.6, 8.65) == 1, "Incomplete crossfade.");
+            }
+            using (var gate = new RevealGate(id + 1))
+            {
+                RevealGate.Presented(id + 1);
+                Require(gate.Fade(7.5, 8.65) == 0 && gate.Fade(8.2, 8.65) == 0,
+                    "An early frame shortened the camera pullback.");
+                Require(gate.Fade(8.7, 8.65) == 1, "Early ready signal lost.");
+            }
+            Console.WriteLine("First-frame gate passed for early, late and stale signals.");
+        }
+
         static void Astronomy()
         {
             // USNO primary phases in UTC. Check intermediate quarters as well
@@ -281,6 +303,7 @@ namespace Sakura.Tests
         {
             try
             {
+                FirstFrameGate();
                 Astronomy();
                 Locality();
                 SurfaceEdges();

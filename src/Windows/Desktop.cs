@@ -17,6 +17,11 @@ namespace Sakura.Windows
         static Preferences settings;
         static EventWaitHandle changed;
         static long impactTicks;
+        static Tray tray;
+        [DllImport("dwmapi.dll")]
+        static extern int DwmFlush();
+        [DllImport("gdi32.dll")]
+        static extern bool GdiFlush();
         static Arrival arrival;
         static Native.Point origin;
         static bool applying;
@@ -362,14 +367,15 @@ namespace Sakura.Windows
             lastX = -1;
         }
 
-        static void Render(double elapsed)
+        static bool Render(double elapsed)
         {
+            bool submitted = false;
             try
             {
                 if (refresh)
                     renderer.SetTime(overrideUtc ?? DateTime.UtcNow, true);
                 wallpaper.Frame(elapsed);
-                if (gpu != null) gpu.Present();
+                if (gpu != null) submitted = gpu.Present();
             }
             catch (ExternalException)
             {
@@ -380,7 +386,7 @@ namespace Sakura.Windows
                 wallpaper.Frame(0);
             }
             refresh = false;
-            if (gpu == null) Blit();
+            if (gpu == null) submitted = Blit();
             // A read-only diagnostic for sampling cadence without logging each frame.
             presented++;
             Native.SetProp(hwnd, FrameProperty, (IntPtr)(gpu == null ? -presented : presented));
@@ -396,16 +402,17 @@ namespace Sakura.Windows
                     UseCpu();
                 }
             }
+            return submitted;
         }
 
-        static unsafe void Blit()
+        static unsafe bool Blit()
         {
             Native.Rect rect;
             if (!Native.GetClientRect(hwnd, out rect) || rect.r < 1 || rect.b < 1)
-                return;
+                return false;
             IntPtr dc = Native.GetDC(hwnd);
             if (dc == Z)
-                return;
+                return false;
             try
             {
                 fixed (int* bytes = ((CpuRenderer)renderer).Pixels)
@@ -413,6 +420,7 @@ namespace Sakura.Windows
                     int lines = Native.StretchDIBits(dc, 0, 0, rect.r, rect.b, 0, 0, landscape.Width, landscape.Height, (IntPtr)bytes, ref bmi, 0, 0xcc0020);
                     if (testing && lines < 1)
                         throw new Exception("GDI blit failed.");
+                    return lines > 0;
                 }
             }
             finally
@@ -462,12 +470,21 @@ namespace Sakura.Windows
             };
             Create();
             if (testing) PreviewTime(51);
+            if (!preview || testing)
+            {
+                tray = new Tray(directory, delegate { closed = true; });
+                tray.Register(testing);
+            }
             // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, SYNCHRONIZE | TIMER_MODIFY_STATE
             timer = Native.CreateWaitableTimerEx(Z, Z, 2, 0x100002);
             Stopwatch clock = Stopwatch.StartNew();
             double next = 0, check = 0, interval = 0;
             int frames = 0;
             bool hidden = false;
+            bool opening = impactTicks != 0 && (!preview || testing);
+            // Studio's fullscreen overlay is temporary. It must not suppress
+            // presentation before Explorer has a frame ready for the reveal.
+            double coverAfter = opening ? 6 : 0;
             while (!closed && !exit.WaitOne(0))
             {
                 Native.Msg msg;
@@ -493,11 +510,11 @@ namespace Sakura.Windows
                 {
                     if (!Native.IsWindow(hwnd) || (!preview && !Native.IsWindow(host)))
                         break;
-                    hidden = Covered();
+                    hidden = now >= coverAfter && Covered();
                     check = now + (hidden ? .22 : .65);
                 }
 
-                if (hidden || paused)
+                if (hidden || paused || (tray != null && tray.Frozen))
                 {
                     interval = 0;
                     next = now;
@@ -535,7 +552,12 @@ namespace Sakura.Windows
                     }
                     if (testing)
                         wallpaper.MovePointer(1750, frames % 2 == 0 ? 510 : 1200, 130, 14);
-                    Render(elapsed);
+                    bool submitted = Render(elapsed);
+                    if (opening && submitted && (gpu != null || GdiFlush()) && DwmFlush() >= 0)
+                    {
+                        RevealGate.Presented(impactTicks);
+                        opening = false;
+                    }
                     frames++;
                     dirty = false;
                     // Keep Detailed smooth while the primary screen is visible,
@@ -608,6 +630,7 @@ namespace Sakura.Windows
             }
             finally
             {
+                if (tray != null) tray.Dispose();
                 if (timer != Z) Native.CloseHandle(timer);
                 if (gpu != null) gpu.Dispose();
                 if (hwnd != Z && Native.IsWindow(hwnd))

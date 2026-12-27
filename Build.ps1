@@ -25,6 +25,8 @@ try {
     & "$out\Sakura.Tests.exe" @options
     if ($LASTEXITCODE) { throw 'Simulation tests failed.' }
 
+    # The native tray loads the small blossom icon from the Studio executable.
+    & .\tools\Build-Studio.ps1 -OutDir $out
     if ($WindowTest -or $GpuTest) {
         $checks = @()
         if ($WindowTest) { $checks += '--check --cpu', '--check --eco --cpu' }
@@ -35,7 +37,6 @@ try {
             if ($test.ExitCode) { throw "Window test failed ($arguments)." }
         }
     }
-    & .\tools\Build-Studio.ps1 -OutDir $out
     $files = @('Sakura.exe','Sakura.Studio.exe','Sakura.Domain.dll','Sakura.Application.dll','Sakura.Rendering.dll','Sakura.bin')
     $paths = @($files | ForEach-Object { Join-Path $out $_ })
     $paths += @('package\Preview.cmd','package\Eco.cmd','package\Stop.cmd','package\Quickstart.txt','LICENSE')
