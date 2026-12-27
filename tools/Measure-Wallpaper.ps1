@@ -55,9 +55,14 @@ $samples = for ($i = 1; $i -le $Seconds; $i++) {
     $delay = [Math]::Max(1, [int]($i * 1000 - $clock.Elapsed.TotalMilliseconds))
     Start-Sleep -Milliseconds $delay
     $desktop.Refresh()
+    $end = [Sakura.Monitor]::Frames($desktop.Id)
+    # Explorer can briefly reorder child windows during enumeration.
+    for ($retry = 0; $end -eq 0 -and $retry -lt 5; $retry++) {
+        Start-Sleep -Milliseconds 10
+        $end = [Sakura.Monitor]::Frames($desktop.Id)
+    }
     $now = $clock.Elapsed.TotalSeconds
     $ticks = $desktop.TotalProcessorTime.TotalSeconds
-    $end = [Sakura.Monitor]::Frames($desktop.Id)
     if ([Math]::Sign($end) -ne [Math]::Sign($start) -or [Math]::Abs($end) -lt [Math]::Abs($last)) {
         throw 'Session, renderer or output layout changed.'
     }
@@ -88,12 +93,17 @@ $samples = for ($i = 1; $i -le $Seconds; $i++) {
 }
 if ($Csv) { $samples | Export-Csv -LiteralPath $Csv -NoTypeInformation }
 $frames = [Math]::Abs($end - $start)
-if ($frames -lt 7.9 * $now) { Write-Warning 'Low frame count. Check for windows covering the desktop.' }
+$idle = @($samples | Where-Object FPS -eq 0).Count
+if ($idle -or $frames -lt 14 * $now) { Write-Warning 'Low or stalled frame count. Check for windows covering the desktop.' }
 $summary = [ordered]@{
     Backend = if ($end -gt 0) { 'Direct3D 11' } else { 'CPU' }
     Seconds = [Math]::Round($now, 2)
     Frames = $frames
     FPS = [Math]::Round($frames / $now, 2)
+    StalledSamples = $idle
+    MinSampleFPS = [Math]::Round(($samples | Measure-Object FPS -Minimum).Minimum, 2)
+    # Sum process time across all threads, independent of core count.
+    CpuMsPerFrame = if ($frames) { [Math]::Round(1000 * ($ticks - $cpu) / $frames, 3) }
     CPUPercent = [Math]::Round(100 * ($ticks - $cpu) / $now / $logical, 3)
     PeakCPUPercent = [Math]::Round(($samples | Measure-Object CPU -Maximum).Maximum, 3)
 }
