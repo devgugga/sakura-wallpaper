@@ -113,13 +113,48 @@ namespace Sakura.Windows
             }
         }
 
+        IntPtr[] desktop;
+        public bool FullScreen { get { return desktop != null; } }
+
+        // The original Explorer children stay attached. Only the presentation
+        // targets change. Owned popups never change icon visibility or shell state.
+        public void EnterFullScreen(IntPtr owner)
+        {
+            desktop = Handles;
+            Handles = new IntPtr[desktop.Length];
+            for (int i = 0; i < Handles.Length; i++)
+            {
+                var r = displays[i].Bounds;
+                Handles[i] = Native.CreateWindowEx(0x80, ClassName, "Sakura", 0x80000000,
+                    r.l, r.t, r.r-r.l, r.b-r.t, owner, Z, Native.GetModuleHandle(null), Z);
+                if (Handles[i] == Z)
+                {
+                    LeaveFullScreen();
+                    throw new InvalidOperationException(Ui.WindowError);
+                }
+            }
+        }
+
+        public void LeaveFullScreen()
+        {
+            var popups = Handles;
+            Handles = desktop;
+            desktop = null;
+            foreach (IntPtr h in popups) if (h != Z) Native.DestroyWindow(h);
+        }
+
         public void Show()
         {
             if (testing) return;
             for (int i = 0; i < Handles.Length; i++)
             {
                 var r = displays[i].Bounds;
-                if (preview) Native.ShowWindow(Handles[i], 5);
+                if (FullScreen)
+                {
+                    Native.ShowWindow(Handles[i], 5);
+                    if (i == Handles.Length - 1) Native.SetForegroundWindow(Handles[i]);
+                }
+                else if (preview) Native.ShowWindow(Handles[i], 5);
                 else if (!Native.SetWindowPos(Handles[i], raised ? view : Z, origins[i].x, origins[i].y,
                     r.r-r.l, r.b-r.t, 0x50)) throw new Exception(Ui.LayerError);
             }
@@ -127,6 +162,7 @@ namespace Sakura.Windows
 
         public bool Covered(IntPtr shell)
         {
+            if (FullScreen) return false;
             if (preview) return Native.IsIconic(Handles[0]);
             IntPtr desktop = Native.OpenInputDesktop(0, false, 1);
             if (desktop == Z) return true;
@@ -174,6 +210,7 @@ namespace Sakura.Windows
 
         public void Dispose()
         {
+            if (FullScreen) LeaveFullScreen();
             foreach (IntPtr h in Handles)
                 if (h != Z && Native.IsWindow(h)) Native.DestroyWindow(h);
         }

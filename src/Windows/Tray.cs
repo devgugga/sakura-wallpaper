@@ -59,6 +59,8 @@ namespace Sakura.Windows
         long lastOpen;
         readonly int pid=Process.GetCurrentProcess().Id;
         EventWaitHandle frozen;
+        public bool FullScreenRequested;
+        public IntPtr Owner { get { return data.Window; } }
         public bool Frozen { get { return frozen.WaitOne(0); } }
 
         public Tray(string directory, Action exit, Action displaysChanged)
@@ -72,10 +74,10 @@ namespace Sakura.Windows
         public void Register(bool check)
         {
             frozen=new EventWaitHandle(false,EventResetMode.ManualReset,Playback.Name(pid));
-            var info = new Native.ClassInfo { name = "SakuraTrayHost", proc = procedure, inst = Native.GetModuleHandle(null) };
+            var info = new Native.ClassInfo { name = Playback.TrayClass, proc = procedure, inst = Native.GetModuleHandle(null) };
             if (Native.RegisterClass(ref info) == 0) throw new InvalidOperationException(Ui.TrayError);
             // A hidden top-level tool window receives TaskbarCreated broadcasts.
-            data.Window = Native.CreateWindowEx(0x80, info.name, null, 0x80000000, 0, 0, 0, 0, Z, Z, info.inst, Z);
+            data.Window = Native.CreateWindowEx(0x80, info.name, Playback.TrayTitle(pid), 0x80000000, 0, 0, 0, 0, Z, Z, info.inst, Z);
             if (data.Window == Z) throw new InvalidOperationException(Ui.TrayError);
             ExtractIconEx(studio, 0, Z, out data.Icon, 1);
             data.Size = Marshal.SizeOf(typeof(IconData));
@@ -91,6 +93,8 @@ namespace Sakura.Windows
             registered = data.Icon != Z && Shell_NotifyIcon(Add, ref data);
             if (check)
             {
+                if (Native.FindWindow(Playback.TrayClass, Playback.TrayTitle(pid)) != data.Window)
+                    throw new InvalidOperationException("Studio could not find the tray.");
                 if (!registered) throw new InvalidOperationException("Tray registration failed.");
                 Command(2);
                 if (!Frozen) throw new InvalidOperationException("Tray freeze failed.");
@@ -105,6 +109,7 @@ namespace Sakura.Windows
 
         IntPtr Window(IntPtr h, uint message, IntPtr w, IntPtr l)
         {
+            if (message == Playback.FullScreenMessage) { FullScreenRequested = true; return Z; }
             // WM_DISPLAYCHANGE goes to top-level windows, not Explorer children.
             if (message == 0x007e) displaysChanged();
             if (message == restart && restart != 0 && data.Icon != Z)

@@ -150,15 +150,16 @@ namespace Sakura.Studio
             Art.Text(g,text,x+20,y+23,16,Dark,"Segoe UI",true,false,1,width-65);
             Arrow(x+width-(hot ? 23:27),y+24,1,Dark);
         }
-        void Play(double x,double y)
+        void Play(double x,double y,bool storm=false)
         {
-            bool hot = Hit("play",Ui.Watch,x,y,168,44);
+            string label = storm ? Ui.Preview : Ui.Watch;
+            bool hot = Hit(storm ? "storm-preview" : "play",label,x,y,168,44);
             uint c=hot ? Pink : White;
             g.DrawEllipse(null,new Pen(Art.Ink(c,.78),1.3),new Point(x+14,y+22),10,10);
             g.PushTransform(new TranslateTransform(x+12,y+18));
             g.DrawGeometry(Art.Ink(c),null,Geometry.Parse("M0,0 L6,4 0,8 Z"));
             g.Pop();
-            Art.Text(g,Ui.Watch,x+35,y+21,14,c,"Segoe UI",true,false,1,137);
+            Art.Text(g,label,x+35,y+21,14,c,"Segoe UI",true,false,1,137);
         }
         void Segment(string id,string text,double x,double y,double w,bool selected)
         {
@@ -518,10 +519,24 @@ namespace Sakura.Studio
             SceneLink("seasons",Ui.Seasons+"  ·  "+Ui.SeasonName((int)Options.Season),Accents[(int)Options.Season],350);
             SceneLink("weather",Ui.Weather+"  ·  "+Ui.WeatherName((int)Options.Weather),SkyColors[(int)Options.Weather],404);
             Play(35,456);
-            bool news=Hit("news",Ui.WhatsNew,35,501,270,38);
+            if (Active && !Demo)
+            {
+                bool full=Hit("contemplate",Ui.Contemplate,207,456,110,44);
+                uint ink=full?Pink:White;
+                for (int i=-1;i<=1;i+=2)
+                    for (int j=-1;j<=1;j+=2)
+                    {
+                        double x=221+i*8, y=478+j*8;
+                        Art.Line(g,x,y,x-i*5,y,ink,.9,1.5);
+                        Art.Line(g,x,y,x,y-j*5,ink,.9,1.5);
+                    }
+                Art.Text(g,Ui.Contemplate,239,477,14,ink,"Segoe UI",true,false,1,79);
+            }
+            string newsLabel=Ui.WhatsNew+"   ·   "+Ui.ReleaseName;
+            bool news=Hit("news",newsLabel,35,501,282,38);
             uint accent=news?White:Pink;
             Art.Petal(g,49,520,news?12:11,news?48:36,.32);
-            Art.Text(g,Ui.WhatsNew,70,519,14,accent,"Segoe UI",true);
+            Art.Text(g,newsLabel,70,519,14,accent,"Segoe UI",true,false,1,246);
             Art.Text(g,Ui.Scene,404,57,33,White,"Georgia",false,false,1,224);
             LanguageButton(642,37);
             if (Installed && !Demo)

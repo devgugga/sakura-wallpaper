@@ -173,6 +173,32 @@ namespace Sakura.Studio
             }
         }
 
+        public static void AfterStorm()
+        {
+            var art = new Rendering.Landscape(Path.Combine(Program.Root,"Sakura.bin"),false);
+            var scene = new Rendering.CpuRenderer(art,Arrival.Seed);
+            var world = new Arrival(art.Anchors).World;
+            var time = StormTour.Morning;
+            StormTour.Start(scene.Options,world);
+            scene.SetTime(time,true);
+            scene.Configure(world);
+            var output = Console.OpenStandardOutput();
+            var bytes = new byte[art.Width*art.Height*4];
+            for (int f=0; f<660; f++)
+            {
+                if (f==StormTour.BreakFrame)
+                {
+                    scene.Options.Weather = WeatherMode.Clear;
+                    scene.SetTime(time,true);
+                    scene.Configure(world);
+                }
+                world.Step();
+                scene.Draw(world);
+                Buffer.BlockCopy(scene.Pixels,0,bytes,0,bytes.Length);
+                output.Write(bytes,0,bytes.Length);
+            }
+        }
+
         public static void Weather()
         {
             var art = new Rendering.Landscape(Path.Combine(Program.Root,"Sakura.bin"),false);

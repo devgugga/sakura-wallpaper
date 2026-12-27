@@ -97,6 +97,8 @@ namespace Sakura.Windows
         [DllImport(U)]
         internal static extern IntPtr GetForegroundWindow();
         [DllImport(U)]
+        internal static extern bool SetForegroundWindow(IntPtr window);
+        [DllImport(U)]
         internal static extern bool GetCursorPos(out Point point);
         [DllImport(U)]
         internal static extern IntPtr WindowFromPoint(Point point);

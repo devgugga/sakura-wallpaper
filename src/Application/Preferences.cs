@@ -142,6 +142,10 @@ namespace Sakura.Application
     // survives closing Studio, but a fresh desktop always starts in motion.
     public static class Playback
     {
+        public const int FullScreenMessage = 0x8000 + 72;
+        public const string TrayClass = "SakuraTrayHost";
+        public static string TrayTitle(int pid) { return "Sakura " + pid; }
+
         public static string Name(int pid) { return @"Local\Sakura.Paused." + pid; }
 
         public static bool Paused(int pid, bool toggle)

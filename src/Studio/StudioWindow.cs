@@ -30,6 +30,26 @@ namespace Sakura.Studio
         bool checkedUpdates, updateBusy;
         string updateState;
 
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+        static extern IntPtr FindWindow(string className,string title);
+        [DllImport("user32.dll")]
+        static extern uint GetWindowThreadProcessId(IntPtr window,out int pid);
+        [DllImport("user32.dll")]
+        static extern bool AllowSetForegroundWindow(int pid);
+        [DllImport("user32.dll")]
+        static extern bool PostMessage(IntPtr window,int message,IntPtr w,IntPtr l);
+
+        void Contemplate()
+        {
+            int pid=Install.WallpaperId(folder), owner;
+            IntPtr tray=FindWindow(Playback.TrayClass,Playback.TrayTitle(pid));
+            if (pid==0 || tray==IntPtr.Zero || GetWindowThreadProcessId(tray,out owner)==0 || owner!=pid)
+                throw new InvalidOperationException(Ui.Delayed);
+            AllowSetForegroundWindow(pid);
+            if (!PostMessage(tray,Playback.FullScreenMessage,IntPtr.Zero,IntPtr.Zero))
+                throw new InvalidOperationException(Ui.Delayed);
+        }
+
         void RefreshUpdate()
         {
             panel.UpdateAvailable=release!=null;
@@ -596,6 +616,8 @@ namespace Sakura.Studio
                     case "seasons": pickerReturn=panel.Page; Go(PanelView.SeasonsPage); return;
                     case "languages": pickerReturn=panel.Page; Go(PanelView.LanguagesPage); return;
                     case "return": Go(pickerReturn); return;
+                    case "storm-preview": Install.Run(folder,"Sakura.exe","--after-storm"); return;
+                    case "contemplate": Contemplate(); return;
                     case "news": pickerReturn=3; Go(PanelView.NewsPage); return;
                     case "updates": CheckUpdates(true); return;
                     case "back": Go(panel.Page-1); return;

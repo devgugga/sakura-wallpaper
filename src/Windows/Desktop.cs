@@ -45,11 +45,29 @@ namespace Sakura.Windows
         static bool refresh;
         // Preview controls never change the system clock or the live desktop.
         static DayTour tour;
+        static bool stormPreview;
+        static double clearAt;
         static double tourSeconds;
         static bool PreviewTime(int key)
         {
             var instant = overrideUtc ?? DateTime.UtcNow;
             DateTime localDay = instant.AddHours(-3).Date;
+            if (key == 65)
+            {
+                tour = null;
+                StormTour.Start(settings, world);
+                overrideUtc = StormTour.Morning;
+                clearAt = world.Time + StormTour.BreakFrame * World.StepSeconds;
+                paused = false;
+                refresh = true;
+                return true;
+            }
+            if (key == 84 || key == 36)
+            {
+                clearAt = 0;
+                settings.Season = Season.Auto;
+                settings.Weather = WeatherMode.Clear;
+            }
             if (key == 84)
             {
                 tour = new DayTour(instant);
@@ -172,8 +190,44 @@ namespace Sakura.Windows
             outputs.Show();
         }
 
+        static bool leaveFullScreen;
+        static void ToggleFullScreen()
+        {
+            leaveFullScreen = false;
+            bool leaving = outputs.FullScreen;
+            if (!leaving)
+            {
+                try { outputs.EnterFullScreen(tray.Owner); }
+                catch (InvalidOperationException ex)
+                {
+                    if (testing) throw;
+                    Notice.Error(ex.Message);
+                    return;
+                }
+            }
+            if (gpu != null) gpu.Dispose();
+            gpu = null;
+            if (leaving) outputs.LeaveFullScreen();
+            InitializeRenderer();
+            Configure();
+            lastX = -1;
+            Render(0);
+            outputs.Show();
+        }
+
         static IntPtr Window(IntPtr h, uint m, IntPtr w, IntPtr l)
         {
+            if (outputs != null && outputs.FullScreen)
+            {
+                if (m == 16 || m == 0x205 || (m == 256 && w == (IntPtr)27))
+                {
+                    leaveFullScreen = true;
+                    return Z;
+                }
+                if (m == 28 && w == Z) leaveFullScreen = true;
+                if (m == 132) return (IntPtr)1;
+                if (m == 256 && w == (IntPtr)32) return Z;
+            }
             if ((m == 2 && h == hwnd) || m == 16 || (m == 256 && w == (IntPtr)27))
             {
                 closed = true;
@@ -416,7 +470,7 @@ namespace Sakura.Windows
         static IntPtr timer;
         static void Run(EventWaitHandle exit, bool eco)
         {
-            seed = impactTicks == 0 ? Guid.NewGuid().GetHashCode() : Arrival.Seed;
+            seed = impactTicks == 0 && !stormPreview ? Guid.NewGuid().GetHashCode() : Arrival.Seed;
             if (testLayouts) settings.Mode = DisplayMode.Duplicate;
             PrepareWindows();
             landscape = new Landscape(Path.Combine(directory, "Sakura.bin"), eco, outputs.Stretch);
@@ -439,8 +493,13 @@ namespace Sakura.Windows
                 bits = 32
             };
             Create();
+            if (stormPreview) PreviewTime(65);
             if (testLayouts && outputs.Handles.Length < 2) throw new Exception("Duplicate outputs missing.");
-            if (testing) PreviewTime(51);
+            if (testing)
+            {
+                PreviewTime(testLayouts ? 51 : 65);
+                if (!testLayouts) clearAt = world.Time + .45;
+            }
             if (!preview || testing)
             {
                 tray = new Tray(directory, delegate { closed = true; }, delegate { displaysChanged = true; });
@@ -451,7 +510,7 @@ namespace Sakura.Windows
             Stopwatch clock = Stopwatch.StartNew();
             double next = 0, check = 0, interval = 0;
             int frames = 0;
-            bool hidden = false;
+            bool hidden = false, checkedFullScreen = false;
             bool opening = impactTicks != 0 && (!preview || testing);
             // Studio's fullscreen overlay is temporary. It must not suppress
             // presentation before Explorer has a frame ready for the reveal.
@@ -471,6 +530,20 @@ namespace Sakura.Windows
                 double now = clock.Elapsed.TotalSeconds;
                 if (testing && now >= 2)
                     break;
+                if (testLayouts && !checkedFullScreen && frames == 1)
+                {
+                    checkedFullScreen = true;
+                    var current = world;
+                    ToggleFullScreen();
+                    if (!outputs.FullScreen || current != world) throw new Exception("Full screen lost the world.");
+                    Window(outputs.Handles[0], 256, (IntPtr)27, Z);
+                    if (!leaveFullScreen || closed) throw new Exception("Escape did not dismiss full screen.");
+                }
+                if (testLayouts && outputs.FullScreen && leaveFullScreen)
+                {
+                    ToggleFullScreen();
+                    if (outputs.FullScreen || hwnd != outputs.Handles[0]) throw new Exception("Desktop restore failed.");
+                }
                 if (testLayouts && now > .55 && settings.Mode == DisplayMode.Duplicate)
                 {
                     Reload(new Preferences { Mode = DisplayMode.Span, Eco = eco });
@@ -481,7 +554,14 @@ namespace Sakura.Windows
                     Reload(new Preferences { Eco = eco });
                     if (outputs.Edges != null || outputs.Handles.Length != 1) throw new Exception("Single output missing.");
                 }
-                if (!preview && (changed.WaitOne(0) || displaysChanged))
+                bool reload = !preview && (changed.WaitOne(0) || displaysChanged);
+                if (tray != null && (tray.FullScreenRequested || (outputs.FullScreen && (leaveFullScreen || reload))))
+                {
+                    tray.FullScreenRequested = false;
+                    ToggleFullScreen();
+                    check = next = interval = 0;
+                }
+                if (reload)
                 {
                     Reload(Preferences.Load(directory));
                     eco = settings.Eco;
@@ -495,7 +575,7 @@ namespace Sakura.Windows
                     check = now + (hidden ? .22 : .65);
                 }
 
-                if (hidden || paused || (tray != null && tray.Frozen))
+                if (hidden || paused || (!outputs.FullScreen && tray != null && tray.Frozen))
                 {
                     interval = 0;
                     next = now;
@@ -523,6 +603,12 @@ namespace Sakura.Windows
                     }
                     if (!testing && settings.Touch)
                         Pointer();
+                    if (clearAt > 0 && world.Time >= clearAt)
+                    {
+                        settings.Weather = WeatherMode.Clear;
+                        clearAt = 0;
+                        refresh = true;
+                    }
                     if (tour != null)
                     {
                         tourSeconds += Math.Min(.18, elapsed);
@@ -550,6 +636,8 @@ namespace Sakura.Windows
             }
 
             if (testLayouts && settings.Mode != DisplayMode.Single) throw new Exception("Layout check incomplete.");
+            if (testing && !testLayouts && (clearAt != 0 || world.Air.Moisture < .1))
+                throw new Exception("Storm preview did not clear.");
             if (testing && frames < 10)
                 throw new Exception("Window test failed.");
         }
@@ -566,6 +654,7 @@ namespace Sakura.Windows
                     case "--cpu": forceCpu = true; break;
                     case "--check": testing = true; break;
                     case "--check-layouts": testing = testLayouts = true; break;
+                    case "--after-storm": preview = stormPreview = true; break;
                     case "--preview": preview = true; break;
                     case "--stop": stop = true; break;
                     case "--apply": applying = true; break;
@@ -599,6 +688,7 @@ namespace Sakura.Windows
                     Ui.LanguageTag = saved.Language;
                     settings = preview ? new Preferences() : saved;
                     settings.Eco |= eco;
+                    if (preview && !testing) settings.Reduced = saved.Reduced;
                     Run(exit, settings.Eco);
                 }
 

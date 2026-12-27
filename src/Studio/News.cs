@@ -19,14 +19,16 @@ namespace Sakura.Studio
             fade.GradientStops.Add(new GradientStop(Art.ColorOf(Dark,.12),.77));
             g.DrawRectangle(fade,null,new Rect(0,0,900,560));
 
-            Art.Logo(g,72,61,43);
-            Art.Text(g,"Sakura   ·   v"+Ui.NotesVersion,106,61,15,Pink,"Segoe UI",true);
-            Art.Text(g,Ui.WhatsNew,51,120,39,White,"Georgia");
-            Art.Line(g,64,192,64,378,Mist,.27);
-            Feature(192,Pink,Ui.CpuTitle,Ui.CpuBody);
-            Feature(285,0x82e7cf,Ui.WaveTitle,Ui.WaveBody);
-            Feature(378,0xffd89d,Ui.FlashTitle,Ui.FlashBody);
-            Primary("return",Ui.Scene,54,466,244);
+            Art.Logo(g,72,45,48);
+            Art.Text(g,"Sakura   ·   v"+Ui.NotesVersion+"   ·   "+Ui.WhatsNew,106,45,15,Pink,"Segoe UI",true);
+            Art.Text(g,Ui.ReleaseName,51,95,37,White,"Georgia",false,false,1,470);
+            Art.Line(g,64,151,64,397,Mist,.27);
+            Feature(151,Pink,Ui.WeatherTitle,Ui.WeatherBody);
+            Feature(233,0x82e7cf,Ui.SkyTitle,Ui.SkyBody);
+            Feature(315,0xffd89d,Ui.ViewTitle,Ui.ViewBody);
+            Feature(397,0xaac6ff,Ui.PerformanceTitle,Ui.PerformanceBody);
+            Primary("return",Ui.Scene,54,487,244);
+            if (!Demo) Play(320,489,true);
         }
 
         void Feature(double y,uint accent,string title,string body)
@@ -36,7 +38,7 @@ namespace Sakura.Studio
             Art.Text(g,title,90,y,17,White,"Segoe UI",true,false,1,385);
             var text=new FormattedText(body,CultureInfo.GetCultureInfo(Ui.LanguageTag),
                 FlowDirection.LeftToRight,new Typeface("Segoe UI"),14,Art.Ink(Mist),1.0)
-                { MaxTextWidth=374, LineHeight=19 };
+                { MaxTextWidth=398, LineHeight=18 };
             g.DrawText(text,new Point(90,y+15));
         }
     }
