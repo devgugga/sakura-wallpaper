@@ -22,6 +22,66 @@ namespace Sakura.Windows
         static Landscape landscape;
         static bool closed, preview, dirty, raised, paused, testing;
         static Native.Rect work;
+        static DateTime? overrideUtc;
+        static double interactiveUntil;
+        static bool refresh;
+        const int IdleFramesPerSecond = 8;
+        // Preview controls never change the system clock or the live desktop.
+        static DayTour tour;
+        static double tourSeconds;
+        static bool PreviewTime(int key)
+        {
+            var instant = overrideUtc ?? DateTime.UtcNow;
+            DateTime localDay = instant.AddHours(-3).Date;
+            if (key == 84)
+            {
+                tour = new DayTour(instant);
+                tourSeconds = 0;
+                paused = false;
+                return true;
+            }
+
+            if ((key >= 49 && key <= 52) || (key >= 36 && key <= 40))
+                tour = null;
+            switch (key)
+            {
+                case 49:
+                    instant = new DayTour(instant).Sunrise.AddMinutes(37);
+                    break;
+                case 50:
+                    instant = localDay.AddHours(15);
+                    break;
+                case 51:
+                    instant = new DayTour(instant).Sunset.AddMinutes(-37);
+                    break;
+                case 52:
+                    instant = localDay.AddHours(25);
+                    break;
+                case 37:
+                    instant = instant.AddMinutes(-10);
+                    break;
+                case 39:
+                    instant = instant.AddMinutes(10);
+                    break;
+                case 38:
+                    instant = instant.AddDays(1);
+                    break;
+                case 40:
+                    instant = instant.AddDays(-1);
+                    break;
+                case 36:
+                    overrideUtc = null;
+                    refresh = true;
+                    return true;
+                default:
+                    return false;
+            }
+
+            overrideUtc = instant;
+            refresh = true;
+            return true;
+        }
+
         static int screenW, screenH;
         static void Detect()
         {
@@ -88,7 +148,7 @@ namespace Sakura.Windows
             }
             else if (!Native.ScreenToClient(host, ref origin))
                 throw new Exception("Falha ao identificar o monitor.");
-            hwnd = Native.CreateWindowEx(ex, info.name, "Sakura    ·    Space to pause    ·    Esc to close", style, origin.x, origin.y, w, h, host, Z, info.inst, Z);
+            hwnd = Native.CreateWindowEx(ex, info.name, "Sakura    ·    T  ciclo    ·    1–4  cenas    ·    ← →  10 min    ·    ↑ ↓  dia    ·    Home  agora    ·    Esc  fechar", style, origin.x, origin.y, w, h, host, Z, info.inst, Z);
             if (hwnd == Z)
             {
                 int error = Marshal.GetLastWin32Error();
@@ -115,6 +175,8 @@ namespace Sakura.Windows
                 return Z;
             }
 
+            if (preview && m == 256 && PreviewTime((int)w))
+                return Z;
             if (m == 256 && w == (IntPtr)32)
             {
                 paused = !paused;
@@ -137,6 +199,14 @@ namespace Sakura.Windows
             return Native.DefWindowProc(h, m, w, l);
         }
 
+        static bool FillsWorkArea(IntPtr window)
+        {
+            Native.Rect rect;
+            if (window == Z || window == shell || window == host || window == view || window == hwnd || window == Native.GetAncestor(view, 2) || Native.IsIconic(window) || !Native.GetWindowRect(window, out rect))
+                return false;
+            return rect.l <= work.l + 2 && rect.t <= work.t + 2 && rect.r >= work.r - 2 && rect.b >= work.b - 2;
+        }
+
         static bool Covered()
         {
             if (preview)
@@ -145,15 +215,20 @@ namespace Sakura.Windows
             if (desktop == Z)
                 return true;
             Native.CloseDesktop(desktop);
-            IntPtr top = Native.GetForegroundWindow();
-            Native.Rect r;
-            if (top == Z || top == shell || top == host || top == view || top == hwnd || Native.IsIconic(top) || !Native.GetWindowRect(top, out r))
-                return false;
-            return r.l <= work.l + 2 && r.t <= work.t + 2 && r.r >= work.r - 2 && r.b >= work.b - 2;
+            if (FillsWorkArea(Native.GetForegroundWindow()))
+                return true;
+            // A maximized window on the primary screen may no longer have focus
+            // when the user is working on another display.
+            var center = new Native.Point
+            {
+                x = (work.l + work.r) / 2,
+                y = (work.t + work.b) / 2
+            };
+            return FillsWorkArea(Native.GetAncestor(Native.WindowFromPoint(center), 2));
         }
 
         static int lastX = -1, lastY;
-        static void Pointer()
+        static void Pointer(double now)
         {
             Native.Point q;
             Native.Rect r;
@@ -181,7 +256,10 @@ namespace Sakura.Windows
             {
                 int dx = x - lastX, dy = y - lastY;
                 if (dx * dx + dy * dy > 4)
+                {
+                    interactiveUntil = now + 2.5;
                     wallpaper.MovePointer(x, y, dx, dy);
+                }
             }
 
             lastX = x;
@@ -230,6 +308,7 @@ namespace Sakura.Windows
             };
             wallpaper.Frame(0);
             Create();
+            if (testing) PreviewTime(51);
             Stopwatch clock = Stopwatch.StartNew();
             double last = 0, next = 0, check = 0;
             int frames = 0;
@@ -257,6 +336,14 @@ namespace Sakura.Windows
                     check = now + .65;
                 }
 
+                if (refresh)
+                {
+                    renderer.SetTime(overrideUtc ?? DateTime.UtcNow, true);
+                    wallpaper.Frame(0);
+                    dirty = true;
+                    refresh = false;
+                }
+
                 if (hidden || paused)
                 {
                     last = now;
@@ -275,7 +362,17 @@ namespace Sakura.Windows
                 if (now >= next)
                 {
                     if (!testing)
-                        Pointer();
+                        Pointer(now);
+                    if (tour != null)
+                    {
+                        tourSeconds += Math.Min(.18, now - last);
+                        overrideUtc = tour.At(tourSeconds);
+                        renderer.SetTime(overrideUtc.Value, true);
+                        if (tourSeconds >= DayTour.Duration)
+                            tour = null;
+                    }
+                    else if (!overrideUtc.HasValue)
+                        renderer.SetTime(DateTime.UtcNow);
                     if (testing)
                         wallpaper.MovePointer(1750, frames % 2 == 0 ? 510 : 1200, 130, 14);
                     wallpaper.Frame(now - last);
@@ -283,7 +380,8 @@ namespace Sakura.Windows
                     frames++;
                     Blit();
                     dirty = false;
-                    next = Math.Max(next + 1.0 / Wallpaper.FramesPerSecond, now + .015);
+                    int rate = preview || now < interactiveUntil ? Wallpaper.FramesPerSecond : IdleFramesPerSecond;
+                    next = Math.Max(next + 1.0 / rate, now + .015);
                 }
 
                 int ms = Math.Max(1, (int)((next - clock.Elapsed.TotalSeconds) * 1000));

@@ -25,13 +25,17 @@ Landscape (build only) ──► Sakura.bin ──► Rendering
 2. A swipe over flowers adds velocity to occupied spring cells whose centers lie within 72 world pixels. The influence decays to zero at the edge. The wood is composited once into the background. It has no pointer response.
 3. A fast swipe can release a petal. The wind and user impulses have separate random streams. The simulation runs at 30 steps per second with a pool of 220 petals.
 4. An impact displaces the shared wave grid. Two reusable height buffers hold the current and preceding time steps. Surface slopes move the reflected sample from the current frame.
-5. The renderer targets 15 frames per second. Eco changes raster density while retaining the same world coordinates and physics.
+5. The desktop targets 8 frames per second at rest and 15 during interaction. Eco changes raster density while retaining the same world coordinates and physics.
 
 ## Extending the scene
 
 For new forces, start with a seeded test in [tests](../tests/Program.cs). Keep external data outside the simulation. A future weather adapter can feed a time-stamped sample into the application, which can then apply wind and rain at a tick boundary. Keep requests and location preferences out of the render loop.
 
-Sky lighting and the moon currently live in the generated backdrop. Split that layer before adding a day cycle. If the layout of `Sakura.bin` changes, update the writer and reader together and bump the format identifier. Rebuild after changing `Tree.cs`. Non-whitespace edits between the Branch and Dot declarations also change which glyphs the tree uses.
+The landscape builder stores four ridgelines with the terrain. SkyPainter shades the sky and disks behind those ridges, then caches the result. The water samples this same image. The clock enters through the Windows host. DayTour maps preview time to the two solar crossings and weights twilight more heavily.
+
+Solar elevation uses [USNO approximate solar coordinates](https://aa.usno.navy.mil/faq/sun_approx) and the conventional −0.833° crossing. The lunar phase uses [Meeus's short illumination approximation](https://www.celestialprogramming.com/meeus-illuminated_fraction_of_the_moon.html). December 2026 fixtures check [USNO phases](https://aa.usno.navy.mil/calculated/moon/phases?date=2026-12-01&format=t&nump=12) and [São Paulo sunrise and sunset](https://www.timeanddate.com/sun/brazil/sao-paulo?month=12&year=2026). The silhouette and southern orientation are stylized.
+
+If the layout of `Sakura.bin` changes, update the writer and reader together and bump the format identifier. Rebuild after changing `Tree.cs`. Non-whitespace edits between the Branch and Dot declarations also change which glyphs the tree uses.
 
 ## Validation
 

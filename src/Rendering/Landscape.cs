@@ -9,6 +9,12 @@ namespace Sakura.Rendering
     {
         public readonly int Width, Height, Scale;
         internal readonly int[] Background;
+        internal readonly short[] Ridges = new short[World.Width * 4];
+        internal Pixel[] Character(int ch)
+        {
+            return atlas[ch * 16 + 8];
+        }
+
         internal readonly Stamp[] Flowers;
         public readonly Blossom[] Anchors;
         internal struct Pixel
@@ -32,8 +38,10 @@ namespace Sakura.Rendering
             Background = new int[Width * (World.Ground / Scale)];
             using (var reader = new BinaryReader(File.OpenRead(file)))
             {
-                if (reader.ReadInt32() != 0x534B5201)
+                if (reader.ReadInt32() != 0x534B5202)
                     throw new InvalidDataException("Unsupported landscape version.");
+                for (int i = 0; i < Ridges.Length; i++)
+                    Ridges[i] = reader.ReadInt16();
                 LoadSky(reader);
                 for (int c = 33; c <= 126; c++)
                     BuildType(reader, c);

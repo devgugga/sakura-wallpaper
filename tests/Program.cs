@@ -89,6 +89,8 @@ namespace Sakura.Tests
             Require(art.Anchors.Length > 5000, "Missing canopy.");
             var control = new World(art.Anchors, Seed);
             var touched = new World(art.Anchors, Seed);
+            DateTime fixedTime = new DateTime(2026, 12, 26, 21, 25, 0, DateTimeKind.Utc);
+            raster.SetTime(fixedTime);
             var target = art.Anchors[art.Anchors.Length / 2];
             touched.TouchFlowers((int)target.X, (int)target.Y, 17, 0);
             for (int i = 0; i < 3; i++)
@@ -174,10 +176,43 @@ namespace Sakura.Tests
             }
         }
 
+        static void Astronomy()
+        {
+            // USNO primary phases in UTC. Check intermediate quarters as well
+            // as the extrema, where brightness changes very slowly.
+            DateTime start = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+            var newMoon = Ephemeris.SaoPaulo(start.AddDays(8).AddMinutes(52));
+            var first = Ephemeris.SaoPaulo(start.AddDays(16).AddMinutes(342));
+            var full = Ephemeris.SaoPaulo(start.AddDays(23).AddMinutes(88));
+            var last = Ephemeris.SaoPaulo(start.AddDays(29).AddMinutes(1139));
+            Require(newMoon.Illuminated < .001 && full.Illuminated > .999, "Lunar extremes.");
+            Require(first.Waxing && !last.Waxing && Math.Abs(first.Illuminated - .5) < .01 && Math.Abs(last.Illuminated - .5) < .01, "Lunar quarters.");
+            // 26 Dec 2026, Sao Paulo. Local 05:19 and 18:54 are UTC-03.
+            foreach (int minute in new int[]
+            {
+                499,
+                1314
+            }
+
+            )
+            {
+                var sun = Ephemeris.SaoPaulo(start.AddDays(25).AddMinutes(minute));
+                Require(Math.Abs(sun.Altitude + .833) < .43, "Solar crossing outside two-minute tolerance.");
+            }
+
+            var tour = new DayTour(start.AddDays(25.5));
+            Require(Math.Abs((tour.Sunrise - start.AddDays(25)).TotalMinutes - 499) < 2, "Dawn timing");
+            Require(Math.Abs((tour.Sunset - start.AddDays(25)).TotalMinutes - 1314) < 2, "Dusk timing");
+            for (int i = 1; i <= DayTour.Duration * 15; i++)
+                Require(tour.At(i / 15.0) > tour.At((i - 1) / 15.0), "A tour reversed time.");
+            Console.WriteLine("Solar crossings and all four lunar phases passed.");
+        }
+
         static int Main(string[] args)
         {
             try
             {
+                Astronomy();
                 Locality();
                 SurfaceEdges();
                 foreach (bool eco in new bool[]

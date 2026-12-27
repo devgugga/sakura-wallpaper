@@ -11,7 +11,8 @@ namespace Sakura.Landscape
         }
 
         const int Width = 2560, Height = 1440, Horizon = 963, Ground = 1068;
-        const int MX = 771, MY = 335, TX = 1788;
+        const int MX = 771, TX = 1788;
+        readonly int[] ridges = new int[Width * 4];
         readonly int[] sky = new int[Width * Ground];
         static double Noise(double x, int seed)
         {
@@ -44,63 +45,6 @@ namespace Sakura.Landscape
             return Math.Exp(-x * x);
         }
 
-        void Sky()
-        {
-            for (int y = 0, i = 0; y < Horizon; y++)
-                for (int x = 0; x < Width; x++, i++)
-                {
-                    double d = Math.Sqrt(Sq(x - MX) + Sq(y - MY)), edge = Ease(-40, 620, x) * Ease(2840, 2150, x);
-                    double fog = Field(x * .004, y * .006) + .46 * Field(x * .012, y * .016) + .18 * Field(x * .034, y * .041);
-                    double streak = Bell((y - 694 + x * .48 + fog * 128) / 127.0);
-                    double haze = Bell((y - 815) / 370.0) * (.68 + .3 * fog);
-                    double moonlit = .50 * Bell(d / 520) + .58 * Bell(d / 223) + .34 * Bell((d - 136) / 44.0);
-                    double dust = .12 * streak * (.6 + fog);
-                    int col = Add(0x030611, 0x174963, haze);
-                    col = Add(col, 0x347490, moonlit * (.91 + .2 * fog));
-                    col = Add(col, 0x547ba6, dust);
-                    col = Add(col, 0x582544, .47 * Bell((x - 1840) / 650.0) * Bell((y - 600) / 420.0));
-                    sky[i] = Mul(col, .44 + .56 * edge);
-                }
-
-            for (int i = 1; i < 3300; i++)
-            {
-                int x = (int)(Width * Hash(i * 21)), y = (int)(875 * Hash(i * 13 + 1));
-                double s = Hash(i * 15 + 3), b = (.12 + .73 * s * s) * Ease(0, 530, x);
-                int tint = i % 8 == 0 ? 0xffceb4 : 0xc0eaff;
-                DotAt(x, y, tint, b);
-                if (s > .9)
-                    Mark(i % 3 == 0 ? '+' : '.', x, y, tint, b * .53);
-                if (s > .98)
-                    for (int j = -8; j <= 8; j++)
-                    {
-                        DotAt(x + j, y, tint, b * Bell(j / 3.0) * .53);
-                        DotAt(x, y + j, tint, b * Bell(j / 4.0) * .56);
-                    }
-            }
-
-            for (int v = -149; v <= 149; v++)
-                for (int u = -149; u <= 149; u++)
-                {
-                    double d = Math.Sqrt(Sq(u) + Sq(v));
-                    if (d > 149)
-                        continue;
-                    double light = Field(u * .019, v * .019) + .48 * Field(u * .047, v * .047) + .27 * Field(u * .12, v * .12);
-                    int col = Mix(0x36789c, 0xd1f5ff, Sat(.38 + .65 * light + .43 * Ease(110, 143, d)));
-                    int i = (MY + v) * Width + MX + u;
-                    sky[i] = Mix(sky[i], col, .75 * Ease(142, 139, d));
-                    sky[i] = Add(sky[i], 0xb0edff, .8 * Bell((d - 141) / 1.5));
-                }
-
-            for (int v = -136; v <= 136; v += 8)
-                for (int u = -138; u <= 138; u += 6)
-                {
-                    if (Sq(u) + Sq(v) > Sq(139))
-                        continue;
-                    int id = (v + 140) * 317 + u + 152;
-                    Mark(Code(id), MX + u, MY + v, 0xc9fdff, .37 + .57 * Hash(id));
-                }
-        }
-
         void MountainsWide()
         {
             for (int layer = 0; layer < 4; layer++)
@@ -113,6 +57,7 @@ namespace Sakura.Landscape
                     double crest = Horizon - 227 + layer * 58 - 190 * edge - (high + ridge) * (1 - .135 * layer);
                     if (layer > 1)
                         crest -= Math.Max(0, 25 * Noise(x / 3.0, layer * 37) + 17 * Noise(x / 8.0, layer * 37));
+                    ridges[layer * Width + x] = Math.Max(0, (int)crest);
                     int shade = Mix(0x153349, 0x030d19, layer / 3.0);
                     for (int y = Math.Max(0, (int)crest); y < Horizon; y++)
                     {
@@ -179,7 +124,6 @@ namespace Sakura.Landscape
 
         public void PaintLandscape()
         {
-            Sky();
             MountainsWide();
             Island();
             t = 10.23;
@@ -209,7 +153,9 @@ namespace Sakura.Landscape
 
             using (writer = new BinaryWriter(File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Sakura.bin"))))
             {
-                writer.Write(0x534B5201);
+                writer.Write(0x534B5202);
+                foreach (int ridge in ridges)
+                    writer.Write((short)ridge);
                 byte[] data = new byte[sky.Length * 4];
                 Buffer.BlockCopy(sky, 0, data, 0, data.Length);
                 writer.Write(data);

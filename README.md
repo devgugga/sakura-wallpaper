@@ -21,9 +21,25 @@ Extract the entire ZIP into a writable folder. Keep the executable, libraries an
 
 Stop the current session before switching modes. Launching a second wallpaper instance closes the first. The preview runs independently.
 
-The scene fills the primary monitor and is composed for 16:9. It pauses when the foreground window covers the primary work area. The app uses the current pointer position over the scene, makes no network requests and leaves Windows startup and wallpaper settings alone.
+The scene fills the primary monitor and is composed for 16:9. It pauses when a covering window is detected on that screen, including when focus moves to a second monitor. The app uses the current pointer position over the scene, makes no network requests and leaves Windows startup and wallpaper settings alone.
 
 **Explorer compatibility.** The desktop host uses Explorer's internal window layout. If Explorer restarts or the monitor layout changes, reopen Sakura. If a Windows build does not expose a compatible desktop layer, try the preview.
+
+## Sky and preview controls
+
+The wallpaper follows UTC from the computer clock. Solar elevation is calculated for São Paulo, Brazil (23.5505° S, 46.6333° W). The Moon's illuminated fraction and waxing or waning side follow the date. The Moon stays above the valley at night. Its height, tilt and the Sun's path through the composition are artistic choices. This is not a moonrise or viewing forecast.
+
+Open the preview to explore other times without changing Windows or the live wallpaper.
+
+| Key | In the preview |
+| --- | --- |
+| T | Play a 30-second tour with more time around dawn and dusk |
+| 1 / 2 / 3 / 4 | Morning golden hour / noon / evening golden hour / night |
+| Left / Right | Step ten minutes backward / forward |
+| Up / Down | Step one day forward / backward |
+| Home | Return to live time |
+
+The desktop targets 8 frames per second while idle and 15 during pointer interaction. Simulation time still advances at 30 steps per second. The sky is cached for 15 seconds during live playback.
 
 ## Build from source
 
@@ -40,7 +56,7 @@ For a longer run, use `.\Build.ps1 -Stress -Benchmark -WindowTest`. The window t
 
 ## Roadmap
 
-- Separate the night sky from the terrain to support sunrise, dusk and lunar phases.
+- Make the solar reference city configurable.
 - Drive seasonal colors and blossom density from the calendar.
 - Let rain disturb the same surface as the petals.
 - Add optional city weather with offline defaults and no automatic location lookup.

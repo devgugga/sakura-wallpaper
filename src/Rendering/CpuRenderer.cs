@@ -9,6 +9,17 @@ namespace Sakura.Rendering
         const int Shore = World.Shore, Ground = World.Ground, stride = Surface.Stride;
         readonly int scale, width, heightPixels;
         readonly int[] sky;
+        readonly SkyPainter painter;
+        long lastSky = long.MinValue;
+        public void SetTime(DateTime utc, bool exact = false)
+        {
+            long bucket = utc.Ticks / (TimeSpan.TicksPerSecond * 15);
+            if (!exact && bucket == lastSky)
+                return;
+            painter.Paint(sky, Ephemeris.SaoPaulo(utc));
+            lastSky = bucket;
+        }
+
         readonly Landscape.Stamp[] flowers;
         public readonly int[] Pixels;
         readonly int[] slope = new int[1440 - Shore], blend = new int[320];
@@ -30,7 +41,9 @@ namespace Sakura.Rendering
             width = landscape.Width;
             heightPixels = landscape.Height;
             scale = landscape.Scale;
-            sky = landscape.Background;
+            sky = new int[landscape.Background.Length];
+            painter = new SkyPainter(landscape);
+            SetTime(DateTime.UtcNow);
             flowers = landscape.Flowers;
             Pixels = new int[width * heightPixels];
             random = new Random(seed);
@@ -53,7 +66,8 @@ namespace Sakura.Rendering
         public void Draw(World state)
         {
             Buffer.BlockCopy(sky, 0, Pixels, 0, sky.Length * 4);
-            Stars(state.Time);
+            if (painter.Night > .01)
+                Stars(state.Time);
             DrawFlowers(state.Tree);
             Lake(state.Lake.Heights, state.Time);
             Petals(state.Petals, state.Time);
@@ -107,8 +121,9 @@ namespace Sakura.Rendering
             for (int i = 1; i <= 247; i++)
             {
                 int x = 128 + (i * 129703) % 2389, y = 19 + ((i * 2371 + i * i * 91) % 434);
+                if (SkyPainter.OnMoon(x,y))continue;
                 double glimmer = .46 + .4 * Math.Sin(t * (.6 + i % 12 * .094) + i * 1.47);
-                Spark(x, y, 0xadf4ff, glimmer * glimmer, 3 + i % 4);
+                Spark(x, y, 0xadf4ff, glimmer * glimmer * painter.Night, 3 + i % 4);
             }
 
             double age = t - meteor;
@@ -120,7 +135,8 @@ namespace Sakura.Rendering
                     if (a < 0)
                         break;
                     double b = Clamp(a * 4) * Clamp((1.3 - a) * 2.2) * Sq(1 - i / 105.0);
-                    Spark((int)(mx - 490 * a), (int)(my + 218 * a), 0xa0eaff, b * .62, i < 5 ? 7 : 2);
+                    int x=(int)(mx-490*a), y=(int)(my+218*a);
+                    if(!SkyPainter.OnMoon(x,y))Spark(x, y, 0xa0eaff, b * .62 * painter.Night, i < 5 ? 7 : 2);
                 }
             }
         }
@@ -134,7 +150,7 @@ namespace Sakura.Rendering
             int shift = scale == 1 ? 0 : 1;
             int span = 8 >> shift;
             int[] pixels = Pixels;
-            for (int j = 0; j < 1440 - Shore; j += scale)
+            for (int j = 0; j < World.Height - Shore; j += (j < Ground - Shore ? scale : 2))
             {
                 int row = ((Shore + j) / scale) * width;
                 double depth = j / (double)(1440 - Shore);
@@ -144,7 +160,7 @@ namespace Sakura.Rendering
                 int ySky = Math.Max(0, Math.Min(Shore - 1, (int)(Shore - 1 - j * 1.71 + chop * (4 + 14 * depth))));
                 int yTree = Math.Min(Ground - 1, (int)(Ground - 1 - (j + Shore - Ground) * 2.47 + chop * (5 + 17 * depth)));
                 int level = (int)(135 - depth * 76 + 17 * chop);
-                int shine = (int)(72 + 46 * chop);
+                int shine = (int)((72 + 46 * chop) * painter.Strength);
                 int k = (1 + j / 3) * stride + 1;
                 for (int x = 0, dest = row; x < World.Width; x += 8, k++, dest += span)
                 {
@@ -156,11 +172,11 @@ namespace Sakura.Rendering
                     int sourceY = Math.Max(0, Math.Min(Shore - 1 + (mix * (Ground - Shore) >> 8), ySky + ((yTree - ySky) * mix >> 8) + (int)(dy * 32)));
                     int src = (sourceY >> shift) * width + (sourceX >> shift);
                     int light = Math.Min(105, (int)(Math.Max(0, dy * .85 + grad * .35) * 98));
-                    int band = Math.Abs(x - 771 + dx * 3), spread = 54 + j / 4;
+                    int band = Math.Abs(x - painter.LightX + dx * 3), spread = 54 + j / 4;
                     if (band < spread)
                         light += Math.Max(0, shine * (spread - band) / spread) / 2;
-                    int tint = 0x020813 + Rgb.Mul(0x70b7c6, Math.Min(76, light));
-                    int power = Math.Max(12, Math.Min(175, level + (int)(dy * 42)));
+                    int tint = painter.WaterColor + Rgb.Mul(painter.Glint, Math.Min(68, light));
+                    int power = Math.Max(12, Math.Min(157, level + (int)(dy * 42)));
                     for (int p = 0; p < span; p += 4)
                     {
                         pixels[dest + p] = tint + Rgb.Mul(pixels[src + p], power);
@@ -169,6 +185,11 @@ namespace Sakura.Rendering
                         pixels[dest + p + 3] = tint + Rgb.Mul(pixels[src + p + 3], power);
                     }
                 }
+
+                // Reflection detail is limited by the wave grid. Reuse one scanline
+                // per pair below the island and keep the shoreline at native resolution.
+                if (scale == 1 && j >= Ground - Shore && row + width * 2 <= pixels.Length)
+                    Buffer.BlockCopy(pixels, row * 4, pixels, (row + width) * 4, width * 4);
             }
         }
 
@@ -200,13 +221,15 @@ namespace Sakura.Rendering
                     }
             }
 
+            if (painter.Night < .01)
+                return;
             for (int i = 0; i < 92; i++)
             {
                 double a = .48 * t + .37 * i;
                 int x = (int)(380 + (i * 1327) % 2120 + 63 * Math.Sin(a) + 15 * Math.Cos(1.4 * a + i));
                 int y = (int)(801 + 187 * Math.Sin(.7 * a + 1.24 * i) + 24 * Math.Sin(a + .8 * i));
                 double glow = Math.Max(0, Math.Sin(1.27 * t + i * 3.94 + Math.Sin(a)));
-                Spark(x, y, i % 3 == 0 ? 0xffb075 : 0x8dfad7, glow * glow * .88, 9);
+                Spark(x, y, i % 3 == 0 ? 0xffb075 : 0x8dfad7, glow * glow * .88 * painter.Night, 9);
             }
         }
     }
