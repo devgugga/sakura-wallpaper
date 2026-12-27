@@ -68,7 +68,8 @@ float4 SpritePS(Sprite s) : SV_Target
     float v = dot(offset, float2(-shape.y, shape.x)) / abs(shape.w) - .32 * u * u;
     float d = u * u + v * v * (1 + .42 * u);
     float intensity = s.data.z * saturate((1.25 - d) * 2.8) * (.89 - .25 * u);
-    ink = rgb(v < -.36 ? 0xffc5d4 : (shape.w < 0 ? 0xff9fb9 : 0xff427e));
+    uint3 palette = uint3(rows[int2((1440 - SHORE) * 2, 0)].xyz);
+    ink = rgb(v < -.36 ? palette.x : (shape.w < 0 ? palette.y : palette.z));
     return float4(floor(ink * intensity) / 255, 0);
 }
 

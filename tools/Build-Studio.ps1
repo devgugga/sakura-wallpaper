@@ -6,6 +6,7 @@ $refs = @('System.dll','System.Core.dll','System.Windows.Forms.dll','System.Draw
     "$OutDir\Sakura.Domain.dll","$OutDir\Sakura.Application.dll","$OutDir\Sakura.Rendering.dll")
 $flags = @($refs | ForEach-Object { "/reference:$_" })
 $src = @(Get-ChildItem src/Studio/*.cs | ForEach-Object { $_.FullName })
+$src += (Resolve-Path src/Windows/Notice.cs).Path
 $assets = Split-Path $OutDir -Parent
 & "$fw\csc.exe" /nologo /target:exe /platform:x64 /optimize+ /codepage:65001 "/out:$OutDir\Sakura.Icon.exe" @flags tools\Setup\Icon.cs src\Studio\Artwork.cs
 if ($LASTEXITCODE) { throw 'Icon compiler failed.' }

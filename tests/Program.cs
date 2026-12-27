@@ -130,6 +130,37 @@ namespace Sakura.Tests
             Console.WriteLine("Passed {0}px, {1} flowers, {2} local pixels changed", art.Width, art.Anchors.Length, changed);
         }
 
+        static void Year(Landscape art)
+        {
+            var state=new World(art.Anchors,Seed);
+            var scene=new CpuRenderer(art,Seed);
+            var time=new DateTime(2026,12,24,1,28,0,DateTimeKind.Utc);
+            int[] spring=null;
+            for (int i=0;i<4;i++)
+            {
+                scene.Options.Season=Season.Auto;
+                var date=new DateTime(2027,new[]{10,1,4,7}[i],16,15,0,0,DateTimeKind.Utc);
+                if (i==2) date=date.AddHours(-12);
+                scene.SetTime(time,true,date);
+                scene.Draw(state);
+                var actual=(int[])scene.Pixels.Clone();
+                scene.Options.Season=(Season)(i+1);
+                scene.SetTime(time);
+                scene.Draw(state);
+                int sky=0,lake=0;
+                if (i==0) spring=actual;
+                for(int k=0;k<actual.Length;k++)
+                {
+                    Require(actual[k]==scene.Pixels[k],"Wrong southern calendar phase.");
+                    if (spring[k]==actual[k]) continue;
+                    if (k/art.Width<500/art.Scale) sky++;
+                    if (k/art.Width>1100/art.Scale) lake++;
+                }
+                Require(i==0 || (sky>10000 && lake>10000),"Season did not reach the landscape.");
+            }
+            Console.WriteLine("Four calendar peaks, manual seasons, sky and lake passed.");
+        }
+
         static void Stress(Landscape art)
         {
             var state = new World(art.Anchors, Seed);
@@ -212,9 +243,9 @@ namespace Sakura.Tests
                 Require(Preferences.Load(dir).Mode==DisplayMode.Single, "Unexpected layout default.");
                 foreach (DisplayMode mode in Enum.GetValues(typeof(DisplayMode)))
                 {
-                    new Preferences { Mode=mode, X=-1920, Y=772, Language="fr" }.Save(dir);
+                    new Preferences { Mode=mode, Season=Season.Winter, X=-1920, Y=772, Language="fr" }.Save(dir);
                     var saved = Preferences.Load(dir);
-                    Require(saved.Mode==mode && saved.X==-1920 && saved.Y==772 && saved.Language=="fr",
+                    Require(saved.Mode==mode && saved.Season==Season.Winter && saved.X==-1920 && saved.Y==772 && saved.Language=="fr",
                         "Display preferences lost.");
                 }
                 string ini=Path.Combine(dir,"Sakura.ini");
@@ -238,7 +269,8 @@ namespace Sakura.Tests
                     Require(blocked && Preferences.Load(dir).Fps==15 && Directory.GetFiles(dir).Length==1,
                         "Failed save changed settings or leaked temporary files.");
                 }
-                File.WriteAllText(ini,"mode=999");
+                File.WriteAllText(ini,"mode=999\nseason=999");
+                Require(Preferences.Load(dir).Season==Season.Auto,"Invalid season accepted.");
                 Require(Preferences.Load(dir).Mode==DisplayMode.Single, "Invalid layout accepted.");
             }
             finally
@@ -306,6 +338,9 @@ namespace Sakura.Tests
                         Require(world.GlintTime>=0, "No qualifying impact.");
                         for (int i=0; i<45; i++) world.Step();
                     }
+                    cpu.Options.Season=gpu.Options.Season=hour==7.9 ? Season.Spring :
+                        hour==15 ? Season.Autumn : hour==21 ? Season.Winter :
+                        hour==22.2 ? Season.Summer : Season.Auto;
                     cpu.SetTime(date.AddHours(hour), true);
                     gpu.SetTime(date.AddHours(hour), true);
                     cpu.Draw(world);
@@ -364,6 +399,8 @@ namespace Sakura.Tests
             foreach (string tag in Ui.Tags)
             {
                 Ui.LanguageTag=tag;
+                for (int i=0; i<=4; i++)
+                    Require(!string.IsNullOrWhiteSpace(Ui.SeasonName(i)), "Season name missing.");
                 foreach (var entry in typeof(Ui).GetProperties())
                     Require(!string.IsNullOrWhiteSpace((string)entry.GetValue(null,null)), "Translation missing.");
             }
@@ -445,6 +482,7 @@ namespace Sakura.Tests
                 {
                     var art = new Landscape(Path.Combine(DirectoryPath, "Sakura.bin"), eco);
                     Integration(art);
+                    Year(art);
                     ArrivalHandoff(art);
                     if (Array.IndexOf(args, "--gpu") >= 0)
                     {

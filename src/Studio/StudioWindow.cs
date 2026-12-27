@@ -54,8 +54,8 @@ namespace Sakura.Studio
                     release=await Updates.Latest();
                     updateState="latest";
                 }
-                else if (manual && MessageBox.Show(this,Ui.Confirm,"Sakura "+release.Tag,
-                    MessageBoxButton.OKCancel,MessageBoxImage.Question)==MessageBoxResult.OK)
+                else if (manual && Notice.Ask(new WindowInteropHelper(this).Handle,
+                    "Sakura "+release.Tag,Ui.Confirm,Ui.UpdateAction))
                 {
                     updateState="downloading";
                     RefreshUpdate();
@@ -125,7 +125,7 @@ namespace Sakura.Studio
             Ui.LanguageTag=panel.Options.Language;
             RefreshUpdate();
             if (!SystemParameters.ClientAreaAnimation) panel.Options.Reduced=true;
-            panel.Startup=Install.AtLogin;
+            panel.Startup=(panel.Installed || panel.Setup) && Install.AtLogin;
             RefreshDisplays();
             panel.Chosen=Choose;
             panel.Page=menu?3:0;
@@ -213,8 +213,8 @@ namespace Sakura.Studio
 
         void Existing()
         {
-            if (MessageBox.Show(this,Ui.Upgrade,"Sakura "+Install.Version,
-                MessageBoxButton.OKCancel,MessageBoxImage.Question)==MessageBoxResult.OK)
+            if (Notice.Ask(new WindowInteropHelper(this).Handle,
+                "Sakura "+Install.Version,Ui.Upgrade,Ui.UpdateAction))
             {
                 try
                 {
@@ -335,7 +335,7 @@ namespace Sakura.Studio
             double stretch=panel.Stretch;
             if (stretch==1) return;
             // Prepare the thumbnail independently of the desktop renderer.
-            var options=new Preferences { Eco=true, Night=panel.Options.Night,
+            var options=new Preferences { Eco=true, Night=panel.Options.Night, Season=panel.Options.Season,
                 Stars=panel.Options.Stars, Petals=panel.Options.Petals, Fireflies=panel.Options.Fireflies };
             DateTime time=pickerReturn==3 ? options.SkyTime(DateTime.UtcNow) : Program.Moonlight;
             try
@@ -352,7 +352,7 @@ namespace Sakura.Studio
 
         static bool Picker(int page)
         {
-            return page==PanelView.LanguagesPage || page==PanelView.DisplaysPage;
+            return page==PanelView.LanguagesPage || page==PanelView.DisplaysPage || page==PanelView.SeasonsPage;
         }
 
         void Go(int page)
@@ -383,6 +383,14 @@ namespace Sakura.Studio
             var previous=p.Copy();
             try
             {
+                if (panel.Page==PanelView.SeasonsPage && id.StartsWith("season-"))
+                {
+                    p.Season=(Season)int.Parse(id.Substring(7));
+                    if (!panel.Demo) SaveChanges(previous);
+                    panel.InvalidateVisual();
+                    RefreshPicture();
+                    return;
+                }
                 if (id.StartsWith("lang-"))
                 {
                     p.Language=Ui.LanguageTag=Ui.Normalize(id.Substring(5));
@@ -402,6 +410,7 @@ namespace Sakura.Studio
                 switch (id)
                 {
                     case "close": Close(); return;
+                    case "seasons": pickerReturn=panel.Page; Go(PanelView.SeasonsPage); return;
                     case "languages": pickerReturn=panel.Page; Go(PanelView.LanguagesPage); return;
                     case "return": Go(pickerReturn); return;
                     case "updates": CheckUpdates(true); return;
@@ -564,6 +573,9 @@ namespace Sakura.Studio
             try
             {
                 panel.Demo=false;
+                Choose("seasons"); Choose("season-3"); Choose("return");
+                if (panel.Page!=3 || Preferences.Load(folder).Season!=Season.Autumn || box.Opacity!=1)
+                    throw new Exception("Season selection failed.");
                 Choose("fps30");
                 if (Preferences.Load(folder).Fps!=30) throw new Exception("Automatic save failed.");
                 using (File.Open(ini,FileMode.Open,FileAccess.Read,FileShare.Read)) Choose("fps15");

@@ -13,6 +13,8 @@ namespace Sakura.Rendering
         readonly double[] vapor = new double[Rows * Columns];
         readonly int[] blendRow = new int[Columns];
         readonly int scale, width;
+        readonly byte[] canopy = new byte[Columns * Rows];
+        readonly Seasons seasons;
         public int LightX, WaterColor, Glint;
         public double Night, Strength;
         // Compensate the sky disks for the final horizontal expansion.
@@ -26,12 +28,29 @@ namespace Sakura.Rendering
             return dx * dx + (y-MoonY)*(y-MoonY)<144*144;
         }
 
-        public SkyPainter(Landscape art)
+        public SkyPainter(Landscape art,Seasons seasons)
         {
+            this.seasons=seasons;
             this.art = art;
             Stretch = art.Stretch;
             scale = art.Scale;
             width = art.Width;
+            // Build one low-resolution light mask in projected canopy space.
+            // Horizontal distance is measured after final display scaling.
+            foreach (var point in art.Anchors)
+            {
+                int x=(int)Math.Round(point.X/Step), y=(int)Math.Round(point.Y/Step);
+                int reach=(int)(11/Stretch);
+                for (int j=Math.Max(0,y-11); j<=Math.Min(Rows-1,y+11); j++)
+                    for (int i=Math.Max(0,x-reach); i<=Math.Min(Columns-1,x+reach); i++)
+                    {
+                        double dx=(i-x)*Stretch;
+                        double w=1-(dx*dx+(j-y)*(j-y))/121;
+                        if (w>0) field[j*Columns+i]+=(int)(w*w*w*32);
+                    }
+            }
+            for (int k=0;k<field.Length;k++)
+                canopy[k]=(byte)(255*(1-Math.Exp(-field[k]/(1800*Stretch))));
             for (int j = 0; j < Rows; j++)
                 for (int i = 0; i < Columns; i++)
                 {
@@ -91,6 +110,12 @@ namespace Sakura.Rendering
             LightX = (int)(sunX * (1 - Night) + MoonX * Night);
             WaterColor = Mix(0x020813, Mix(0x190d25, 0x08263a, day), 1 - Night);
             Glint = Mix(Mix(0xff8540, 0xffcd7c, morning), 0x81c7e6, Math.Max(Night, day));
+            top=Mix(top,seasons.Zenith,.82*Night);
+            middle=Mix(middle,seasons.Mist,.16+.18*Night);
+            bottom=Mix(bottom,seasons.Mist,.30+.31*Night);
+            bottom=Rgb.Add(bottom,Rgb.Color(0xff6814,.35*seasons.Autumn*Night));
+            WaterColor=Mix(WaterColor,seasons.Lake,.30+.56*Night);
+            Glint=Mix(Glint,seasons.Edge,.44*seasons.Autumn+.3*seasons.Summer);
             Strength = Night * (.15 + .85 * moon) + (1 - Night) * (1 + .42 * warm);
         }
 
@@ -115,10 +140,21 @@ namespace Sakura.Rendering
                     double halo = (1 - Night) * (.43 * Math.Exp(-distance / 220000) + .57 * Math.Exp(-distance / 29000));
                     col = Rgb.Add(col, Rgb.Color(light, halo * shaft * (1.03 - .34 * day)));
                     col = Rgb.Add(col, Rgb.Color(0xffad50, warm * .40 * Math.Exp(-distance / 150000)));
+                    // A curtain of light only in the winter night sky. Break
+                    // the arcs into fine vertical shafts on the ASCII lattice.
+                    if (seasons.Winter*Night>.01)
+                    {
+                        double ribbon=241+97*Math.Sin(.0038*x-.8)+38*Math.Cos(.012*x);
+                        double v=ribbon-y;
+                        double beam=.52+.13*Hash(i*993)+.30*Math.Cos(i*.42+v*.013);
+                        double strength=seasons.Winter*Night*beam*Smooth(-47,8,v)*
+                            Smooth(306,0,v)*Smooth(0,100,y)*Smooth(190,850,Math.Abs(mx));
+                        col=Rgb.Add(col,Rgb.Color(Mix(0x20bda4,0x9541cd,Smooth(5,190,v)),strength));
+                    }
                     double clouds = vapor[k];
                     col = Mix(col, Mix(0x433765, 0xffdbad, Math.Max(day, Smooth(0, 613, y))), clouds * (1 - Night) * .46);
                     double vignette = (.42 + .58 * Smooth(-60, 650, x)) * (1 - .60 * Smooth(1000, 2530, x));
-                    field[k] = Rgb.Color(col, vignette * (.91 + .09 * Smooth(0, 310, y)));
+                    field[k]=Rgb.Color(col,vignette * (.91 + .09 * Smooth(0, 310, y)));
                 }
             }
         }
@@ -170,6 +206,27 @@ namespace Sakura.Rendering
             if (Night < .999)
                 Disk(target, sky, false);
             Terrain(target, original);
+            Ridgelines(target);
+            // The crown stands in front of the ridges. A distant mountain
+            // must never cut a hard silhouette across its light.
+            for (int y=first*scale;y<Math.Min(endRow,horizon)*scale;y+=scale)
+            {
+                int line=(y/scale-first)*width, row=y/Step*Columns;
+                int f=y%Step;
+                for (int i=0;i<Columns-1;i++)
+                {
+                    int k=row+i;
+                    int a=canopy[k]*(Step-f)+canopy[k+Columns]*f;
+                    int b=canopy[k+1]*(Step-f)+canopy[k+Columns+1]*f;
+                    if ((a|b)==0) continue;
+                    for (int j=0;j<Step;j+=scale)
+                    {
+                        int dest=line+i*span+j/scale;
+                        int power=(a*(Step-j)+b*j)/(Step*Step*2);
+                        target[dest]=Rgb.Add(target[dest],Rgb.Mul(seasons.Halo,power));
+                    }
+                }
+            }
         }
 
         void Mark(int[] data, int x, int y, int ch, int ink, double amount)
@@ -267,6 +324,51 @@ namespace Sakura.Rendering
                     int id = (j + 140) * 317 + i + 152;
                     Mark(target, (int)cx + i, (int)cy + j, Alphabet[(int)(Hash(id * 1753) * Alphabet.Length)], lunar ? 0xcbfaff : 0xfff6e8, visible * (lit * .74 + .04) * (.5 + .62 * Hash(id)));
                 }
+        }
+
+        // The distant forest follows the four actual ridge profiles. Snow
+        // gathers on high peaks and breaks into wind-carved gullies lower down.
+        void Ridgelines(int[] target)
+        {
+            int lo=firstRow*scale, hi=Math.Min(endRow*scale,World.Shore);
+            double snow=seasons.Winter;
+            for (int x=0;x<World.Width;x+=scale)
+            {
+                int crest=World.Shore;
+                for (int layer=3;layer>=0;layer--)
+                {
+                    int y=art.Ridges[layer*World.Width+x], limit=crest;
+                    crest=Math.Min(crest,y);
+                    if (y>=limit || y>=hi+48 || y+256<lo) continue;
+                    double height=Smooth(800,390,y);
+                    double drift=.5+.28*Math.Sin(.059*x+layer)+.17*Math.Cos(.139*x-y*.05);
+                    int depth=(int)(8+height*(26+105*drift));
+                    int edge=Rgb.Color(seasons.Mist,.11+.13*height);
+                    int ice=Rgb.Color(0xacdbff,snow*(.27+.36*height)*(1-.74*Smooth(0,96,canopy[(y/Step)*Columns+x/Step]))*(.36+.64*drift));
+                    int start=Math.Max(firstRow,(y+scale-1)/scale);
+                    int stop=Math.Min(hi,Math.Min(limit,y+depth));
+                    for (int row=start;row*scale<stop;row++)
+                    {
+                        int k=(row-firstRow)*width+x/scale;
+                        double f=1-(row*scale-y)/(double)depth;
+                        int light=Rgb.Mul(edge,(int)(f*f*255));
+                        if (snow>.001)
+                            light=Rgb.Add(light,Rgb.Mul(ice,(int)(255*f*Smooth(.02,.47,f+drift*.24))));
+                        target[k]=Rgb.Add(target[k],light);
+                    }
+                    if (x%8!=0) continue;
+                    double seed=Hash(71*x+layer*1447);
+                    int n=1+(int)(seed*(2+seasons.Summer*3));
+                    for(int j=0;j<n;j++)
+                    {
+                        int ink=j==n-1 && snow>.4 ? 0xb7e5ff : seasons.Grass;
+                        Mark(target,x,y+6-6*j,layer%2==0?'^':'/',ink,
+                            (.055+.16*seed+.12*snow)*(1-.17*layer));
+                    }
+                    if (seed>.55)
+                        Mark(target,x,y+(int)(depth*Hash(x+21)),snow>.5?'*':'+',seasons.Pale,.21*seed);
+                }
+            }
         }
 
         void Terrain(int[] target, int[] original)

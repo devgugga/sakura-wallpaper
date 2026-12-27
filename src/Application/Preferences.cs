@@ -5,6 +5,8 @@ using Sakura.Domain;
 
 namespace Sakura.Application
 {
+    public enum Season { Auto, Spring, Summer, Autumn, Winter }
+
     // Shared by the desktop and the optional studio. No UI assembly is loaded
     // by the renderer. Coordinates are native desktop pixels.
     public sealed class Preferences
@@ -14,6 +16,7 @@ namespace Sakura.Application
         public int X, Y, Fps = 15;
         public string Language = Ui.Default;
         public DisplayMode Mode;
+        public Season Season;
         public const string StudioWindow = "Sakura.Studio.Settings.v1";
         public const string Changed = @"Local\Sakura.Preferences.v1";
         public const string Stop = @"Local\Sakura.MoonlitBloom.Exit.v1";
@@ -41,6 +44,7 @@ namespace Sakura.Application
                 if (kv.Length != 2 || !int.TryParse(kv[1], out v)) continue;
                 switch (kv[0])
                 {
+                    case "season": if (v>=0 && v<=(int)Season.Winter) p.Season=(Season)v; break;
                     case "mode": if (v >= 0 && v <= (int)DisplayMode.Span) p.Mode = (DisplayMode)v; break;
                     case "eco": p.Eco = v == 1; break;
                     case "night": p.Night = v == 1; break;
@@ -64,7 +68,7 @@ namespace Sakura.Application
             try
             {
                 File.WriteAllLines(tmp, new[] {
-                    "language=" + Ui.Normalize(Language), "mode=" + (int)Mode,
+                    "language=" + Ui.Normalize(Language), "mode=" + (int)Mode, "season=" + (int)Season,
                     "eco=" + (Eco ? 1 : 0), "night=" + (Night ? 1 : 0), "touch=" + (Touch ? 1 : 0),
                     "petals=" + (Petals ? 1 : 0), "stars=" + (Stars ? 1 : 0), "fireflies=" + (Fireflies ? 1 : 0),
                     "reduced=" + (Reduced ? 1 : 0), "x=" + X, "y=" + Y, "fps=" + Fps });

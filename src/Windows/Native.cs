@@ -118,8 +118,6 @@ namespace Sakura.Windows
         internal static extern IntPtr CreateWindowEx(uint ex, string cls, string title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr data);
         [DllImport(U, CharSet = CharSet.Unicode)]
         internal static extern IntPtr DefWindowProc(IntPtr h, uint m, IntPtr w, IntPtr l);
-        [DllImport(U, CharSet = CharSet.Unicode)]
-        internal static extern int MessageBox(IntPtr h, string msg, string title, uint type);
         [DllImport(U)]
         internal static extern bool DestroyWindow(IntPtr h);
         [DllImport(U)]

@@ -9,7 +9,7 @@ namespace Sakura.Studio
 {
     static class Install
     {
-        public const string Version = "0.4.0";
+        public const string Version = "0.5.0";
         static readonly bool testing = Array.IndexOf(Environment.GetCommandLineArgs(),"--check") >= 0;
         static readonly string registration = testing ? @"Software\SakuraTest-"+Guid.NewGuid().ToString("N")
             : @"Software\Microsoft\Windows\CurrentVersion\Uninstall\devgugga.Sakura";
@@ -27,7 +27,7 @@ namespace Sakura.Studio
         static readonly string Menu = Path.Combine(Folder(Environment.SpecialFolder.Programs),"Sakura Wallpaper.lnk");
         static readonly string[] Files = { "Sakura.exe", "Sakura.Studio.exe", "Sakura.Application.dll",
             "Sakura.Domain.dll", "Sakura.Rendering.dll", "Sakura.bin", "LICENSE", "Quickstart.txt", "Stop.cmd", "Eco.cmd", "Preview.cmd" };
-        public static bool AtLogin { get { return File.Exists(Startup); } }
+        public static bool AtLogin { get { return testing ? File.Exists(Startup) : SignIn.ShortcutEnabled(Startup) || SignIn.Enabled(); } }
         public static bool Exists { get { return File.Exists(Path.Combine(Home, ".sakura-install")); } }
         public static bool IsHome(string dir)
         {
@@ -58,8 +58,16 @@ namespace Sakura.Studio
 
         public static void Login(bool enabled)
         {
-            if (enabled) Shortcut(Startup,"Sakura.exe","--apply");
-            else RemoveShortcut(Startup,"Sakura.exe");
+            if (enabled)
+            {
+                if (!testing && SignIn.TryRegister(false)) RemoveShortcut(Startup,"Sakura.exe");
+                else Shortcut(Startup,"Sakura.exe","--apply");
+            }
+            else
+            {
+                if (!testing && SignIn.Enabled()) SignIn.Remove();
+                RemoveShortcut(Startup,"Sakura.exe");
+            }
         }
 
         public static void Stage(string source, string target)
@@ -111,8 +119,7 @@ namespace Sakura.Studio
                 return 0;
             }
             Ui.LanguageTag=Preferences.Load(Home).Language;
-            if (System.Windows.MessageBox.Show(Ui.Remove,"Sakura",System.Windows.MessageBoxButton.OKCancel,
-                System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.Cancel)==System.Windows.MessageBoxResult.OK)
+            if (Notice.Ask(IntPtr.Zero,"Sakura",Ui.Remove,Ui.RemoveAction))
                 Remove();
             return 0;
         }
@@ -197,6 +204,15 @@ namespace Sakura.Studio
                     throw;
                 }
                 Directory.Delete(backup,true);
+                // Migrate only our own enabled v0.4 shortcut after a successful upgrade.
+                if (!testing && SignIn.ShortcutEnabled(Startup))
+                {
+                    dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
+                    dynamic link=shell.CreateShortcut(Startup);
+                    if (string.Equals((string)link.TargetPath,Path.Combine(Home,"Sakura.exe"),StringComparison.OrdinalIgnoreCase)
+                        && link.Arguments=="--apply" && SignIn.TryRegister(false))
+                        RemoveShortcut(Startup,"Sakura.exe");
+                }
                 if (active) Run(Home,"Sakura.exe","--apply");
             }
             finally
@@ -211,7 +227,8 @@ namespace Sakura.Studio
         {
             ValidateHome();
             if (OwnsWallpaper(Home)) Stop();
-            Login(false);
+            if (!testing) SignIn.Remove();
+            RemoveShortcut(Startup,"Sakura.exe");
             RemoveShortcut(Menu,"Sakura.Studio.exe");
             foreach(string file in Files) File.Delete(Path.Combine(Home,file));
             File.Delete(Path.Combine(Home,"Sakura.ini"));

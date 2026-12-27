@@ -25,7 +25,7 @@ namespace Sakura.Windows
         static Arrival arrival;
         static Outputs outputs;
         static bool displaysChanged, testLayouts;
-        static bool applying;
+        static bool applying, login;
         static readonly IntPtr Z = IntPtr.Zero;
         static readonly Native.WndProc proc = Window;
         static Native.BitmapInfo bmi;
@@ -101,6 +101,8 @@ namespace Sakura.Windows
 
         static void Detect()
         {
+            host = view = Z;
+            raised = false;
             shell = Native.FindWindow("Progman", null);
             if (shell == Z)
                 return;
@@ -136,7 +138,14 @@ namespace Sakura.Windows
         {
             if (!preview)
             {
-                Detect();
+                var wait=Stopwatch.StartNew();
+                while (true)
+                {
+                    Detect();
+                    if (host!=Z || !login || wait.Elapsed.TotalSeconds>=30) break;
+                    // Explorer may still be building WorkerW at logon.
+                    Thread.Sleep(250);
+                }
                 if (host == Z) throw new Exception(Ui.LayerError);
             }
             outputs = new Outputs(preview, testing, host, view, raised, proc);
@@ -253,7 +262,7 @@ namespace Sakura.Windows
         {
             renderer.Options = settings;
             overrideUtc = settings.Night ? (DateTime?)settings.SkyTime(DateTime.UtcNow) : null;
-            refresh = settings.Night;
+            refresh = true;
         }
 
         static void Reload(Preferences next)
@@ -261,7 +270,7 @@ namespace Sakura.Windows
             bool layout = displaysChanged || settings.Mode != next.Mode ||
                 settings.X != next.X || settings.Y != next.Y;
             bool quality = settings.Eco != next.Eco;
-            bool lighting = settings.Night != next.Night;
+            bool lighting = settings.Night != next.Night || settings.Season != next.Season;
             settings = next;
             displaysChanged = false;
             Ui.LanguageTag = settings.Language;
@@ -328,9 +337,13 @@ namespace Sakura.Windows
 
             // Repaint the cached sky in the slack after presentation. Preview
             // scrubbing still updates immediately, before the requested frame.
-            if (!overrideUtc.HasValue)
+            if (!overrideUtc.HasValue || (!preview && settings.Night))
             {
-                try { renderer.SetTime(DateTime.UtcNow); }
+                try
+                {
+                    if (settings.Night) overrideUtc=settings.SkyTime(DateTime.UtcNow);
+                    renderer.SetTime(overrideUtc ?? DateTime.UtcNow);
+                }
                 catch (ExternalException)
                 {
                     if (testing || gpu == null) throw;
@@ -528,6 +541,7 @@ namespace Sakura.Windows
                 throw new Exception("Window test failed.");
         }
 
+        [STAThread]
         static int Main(string[] args)
         {
             bool eco = false, stop = false;
@@ -542,6 +556,7 @@ namespace Sakura.Windows
                     case "--preview": preview = true; break;
                     case "--stop": stop = true; break;
                     case "--apply": applying = true; break;
+                    case "--login": applying = login = true; break;
                     default:
                         if (!arg.StartsWith("--arrival=") || !long.TryParse(arg.Substring(10), out impactTicks) ||
                             impactTicks < 1 || impactTicks > DateTime.MaxValue.Ticks) return 2;
@@ -581,7 +596,7 @@ namespace Sakura.Windows
                 if (testing)
                     Console.Error.WriteLine(ex);
                 else
-                    Native.MessageBox(Z, ex.Message, "Sakura", 16);
+                    Notice.Error(ex.Message);
                 return 1;
             }
             finally

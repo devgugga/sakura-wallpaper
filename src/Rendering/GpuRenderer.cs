@@ -9,7 +9,7 @@ namespace Sakura.Rendering
         readonly D3D11 gpu = new D3D11();
         readonly D3D11.Image terrain, background, scene, strip, waves, rows, atlas, sprites;
         readonly IntPtr spriteVS, spritePS, screenVS, backgroundPS, shorePS, lakePS;
-        readonly float[] scanlines = new float[(World.Height - Shore) * 8];
+        readonly float[] scanlines = new float[(World.Height - Shore) * 8 + 4];
         readonly float[] instances;
         const int BandRows = 32;
         readonly int[] slots = new int[128 * 16];
@@ -60,7 +60,7 @@ namespace Sakura.Rendering
                 strip = gpu.Texture(width, Ground / scale - Shore / scale, D3D11.Bgra, true);
                 waves = gpu.Texture(stride, Surface.Rows, D3D11.Float, dynamic: true);
                 // A single row avoids padding each pair of scanline texels to the GPU row pitch.
-                rows = gpu.Texture(2 * (World.Height - Shore), 1, D3D11.Float4, dynamic: true);
+                rows = gpu.Texture(2 * (World.Height - Shore) + 1, 1, D3D11.Float4, dynamic: true);
                 band = new int[width * BandRows];
                 land = new System.Collections.BitArray((Ground / scale - Shore / scale) * width);
                 landscape.ReadTerrain(band, UploadTerrain);
@@ -154,6 +154,7 @@ namespace Sakura.Rendering
         // procedural sprite with that radius. The second texel holds petal shape.
         int Sprite(int x, int y, float color, int slot)
         {
+            if (count==instances.Length/8) Flush();
             int i = count++ * 8;
             instances[i] = x;
             instances[i + 1] = y;
@@ -207,6 +208,11 @@ namespace Sakura.Rendering
                 scanlines[i + 7] = painter.Glint;
             }
 
+            // The final texel supplies the same petal palette to the sprite shader.
+            int palette=scanlines.Length-4;
+            scanlines[palette]=seasons.Edge;
+            scanlines[palette+1]=seasons.Pale;
+            scanlines[palette+2]=seasons.Petal;
             gpu.Stream(waves, state.Lake.Heights, state.Lake.Heights.Length);
             gpu.Stream(rows, scanlines, scanlines.Length);
             gpu.Target(strip.Target, Ground / scale - Shore / scale);
@@ -231,8 +237,9 @@ namespace Sakura.Rendering
             for (int n = 0; n < flowers.Length; n++)
             {
                 double x, y;
+                if (seasons.Ink[n]==0) continue;
                 state.Tree.Position(n, out x, out y);
-                Sprite((int)(x / scale + .5), (int)(y / scale + .5), flowers[n].Ink, slots[flowers[n].Slot] - 1);
+                Sprite((int)(x / scale + .5), (int)(y / scale + .5), seasons.Ink[n], slots[flowers[n].Slot] - 1);
             }
             Flush();
             Lake(state);

@@ -25,6 +25,7 @@ namespace Sakura.Studio
                     return app.Run(new StudioWindow("--check"));
                 }
 #if PROOF
+                if (args.Length==1 && args[0]=="--year") { Proof.Year(); return 0; }
                 if (args.Length == 1 && (args[0] == "--proof" || args[0] == "--film"))
                 {
                     Proof.Run(args[0] == "--film");
@@ -39,7 +40,7 @@ namespace Sakura.Studio
                 File.WriteAllText(Path.Combine(Root,"proof-error.txt"), e.ToString());
 #else
                 if (args.Length>0 && args[0]=="--check") { Console.Error.WriteLine(e); return 1; }
-                MessageBox.Show(e.Message, "Sakura", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Notice.Error(e.Message);
 #endif
                 return 1;
             }

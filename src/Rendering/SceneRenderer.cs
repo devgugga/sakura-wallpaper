@@ -4,18 +4,22 @@ using Sakura.Domain;
 
 namespace Sakura.Rendering
 {
-    public abstract class SceneRenderer : ISceneRenderer
+    public abstract partial class SceneRenderer : ISceneRenderer
     {
         public Preferences Options = new Preferences();
         internal const int Shore = World.Shore, Ground = World.Ground, stride = Surface.Stride;
         internal readonly int scale, width, heightPixels;
         internal readonly SkyPainter painter;
+        internal readonly Seasons seasons;
+        Season lastSeason;
         long lastSky = long.MinValue;
-        public void SetTime(DateTime utc, bool exact = false)
+        public void SetTime(DateTime utc, bool exact = false, DateTime? calendar = null)
         {
             long bucket = utc.Ticks / (TimeSpan.TicksPerSecond * 15);
-            if (!exact && bucket == lastSky)
+            if (!exact && !calendar.HasValue && bucket == lastSky && lastSeason==Options.Season)
                 return;
+            lastSeason=Options.Season;
+            seasons.Update(Seasons.Phase(calendar ?? utc,lastSeason));
             PaintSky(Ephemeris.SaoPaulo(utc));
             lastSky = bucket;
         }
@@ -39,12 +43,13 @@ namespace Sakura.Rendering
 
         internal SceneRenderer(Landscape landscape, int seed)
         {
+            seasons=new Seasons(landscape);
             letters = landscape.Letters;
             stretch = landscape.Stretch;
             width = landscape.Width;
             heightPixels = landscape.Height;
             scale = landscape.Scale;
-            painter = new SkyPainter(landscape);
+            painter = new SkyPainter(landscape,seasons);
             flowers = landscape.Flowers;
             random = new Random(seed);
             for (int j = 0; j < rowPhase.Length; j++)
@@ -152,6 +157,9 @@ namespace Sakura.Rendering
 
         internal void Petals(World state)
         {
+            Banks(state.Time,state.Wind);
+            Blossoms(state);
+            if (Options.Petals && seasons.Winter>.001) Snow(state);
             if (Options.Petals) Glints(state);
             var petals=state.Petals;
             double t=state.Time;
@@ -165,22 +173,24 @@ namespace Sakura.Rendering
                 int r = (int)p.Size / scale + 2;
                 if (x < r || y < r || x >= width - r || y >= heightPixels - r)
                     continue;
-                Spark(x * scale, y * scale, 0xff2d65, .42 * alpha, r * scale + 5);
+                Spark(x * scale, y * scale, seasons.Petal, .42 * alpha, r * scale + 5);
                 double cs = Math.Cos(p.Spin), sn = Math.Sin(p.Spin), thick = 1.05 + .53 * p.Size * Math.Abs(Math.Cos(p.Roll));
                 double length = (p.Size + .6) / scale;
                 thick /= scale;
+                if (seasons.Autumn>.001) Lobes(x,y,cs,sn,length,alpha*seasons.Autumn,p.Pale);
                 DrawPetal(x, y, r, cs, sn, length, thick, alpha, p.Pale);
             }
 
             if (!Options.Fireflies || painter.Night < .01)
                 return;
+            SummerLights(t);
             for (int i = 0; i < 92; i++)
             {
                 double a = .48 * t + .37 * i;
                 int x = (int)(380 + (i * 1327) % 2120 + 63 * Math.Sin(a) + 15 * Math.Cos(1.4 * a + i));
                 int y = (int)(801 + 187 * Math.Sin(.7 * a + 1.24 * i) + 24 * Math.Sin(a + .8 * i));
                 double glow = Math.Max(0, Math.Sin(1.27 * t + i * 3.94 + Math.Sin(a)));
-                Spark(x, y, i % 3 == 0 ? 0xffb075 : 0x8dfad7, glow * glow * .88 * painter.Night, 9);
+                Spark(x, y, i % 3 == 0 ? 0xffb075 : 0x8dfad7, glow * glow * (.88-.82*seasons.Winter) * painter.Night, 9);
             }
         }
     }

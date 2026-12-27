@@ -160,7 +160,7 @@ namespace Sakura.Windows
             }
             catch (System.ComponentModel.Win32Exception error)
             {
-                Native.MessageBox(data.Window, error.Message, "Sakura", 16);
+                Notice.Error(error.Message);
             }
         }
 

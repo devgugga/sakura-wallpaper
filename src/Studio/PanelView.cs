@@ -23,7 +23,7 @@ namespace Sakura.Studio
         public string UpdateLabel = Ui.Check;
         public bool UpdateAvailable;
         public Action<string> Chosen;
-        public const int LanguagesPage = 5, DisplaysPage = 6;
+        public const int LanguagesPage = 5, DisplaysPage = 6, SeasonsPage = 7;
         public int Display { get; private set; }
         Bounds[] screens;
         int[] order, edges;
@@ -403,6 +403,40 @@ namespace Sakura.Studio
                     new Rect(793+i*24,512,18,3),1.5,1.5);
         }
 
+        static readonly uint[] Accents={0xffdaaa,Pink,0x78e6ac,0xff9f59,0x9cd3ff};
+        void Seasons()
+        {
+            g.DrawRectangle(Art.Ink(Dark),null,new Rect(0,0,900,560));
+            g.DrawImage(Landscape,new Rect(-48,0,996,560));
+            var fog=new LinearGradientBrush(Art.ColorOf(Dark),Art.ColorOf(Dark,0),0);
+            fog.GradientStops.Add(new GradientStop(Art.ColorOf(Dark,.96),.33));
+            fog.GradientStops.Add(new GradientStop(Art.ColorOf(Dark,0),.60));
+            g.DrawRectangle(fog,null,new Rect(0,0,900,560));
+            bool back=Hit("return",Ui.Back,43,25,116,40);
+            Arrow(64,45,-1,back?Pink:Mist);
+            Label(Ui.Back,84,44,14,back?Pink:Mist);
+            Title(Ui.Seasons,57,111,39);
+            for (int i=0;i<5;i++)
+            {
+                double y=166+i*61+(i==0?0:18);
+                bool selected=i==(int)Options.Season;
+                string text=Ui.SeasonName(i);
+                bool hot=Hit("season-"+i,text,60,y,295,i==0?66:48);
+                uint color=Accents[i];
+                var rect=new Rect(60,y,295,i==0?66:48);
+                g.DrawRoundedRectangle(Art.Ink(0x101628,.92),null,rect,12,12);
+                g.DrawRoundedRectangle(Art.Ink(color,selected?.14:hot?.08:0),
+                    new Pen(Art.Ink(selected?color:Mist,selected?.78:hot?.6:.17),1),rect,12,12);
+                Art.Glow(g,84,y+24,15,15,color,.26);
+                g.DrawEllipse(Art.Ink(color),null,new Point(84,y+24),4,4);
+                Label(text,104,y+23,16,selected?color:White,true);
+                if (i==0) Art.Text(g,Ui.Calendar,104,y+44,12,Mist,"Segoe UI",false,false,1,234);
+                if (!selected) continue;
+                Art.Line(g,320,y+24,324,y+28,color,1,1.8);
+                Art.Line(g,324,y+28,334,y+18,color,1,1.8);
+            }
+        }
+
         void Settings()
         {
             g.DrawRectangle(Art.Ink(Dark),null,new Rect(0,0,900,560));
@@ -411,9 +445,17 @@ namespace Sakura.Studio
             var fade = new LinearGradientBrush(Art.ColorOf(Dark,0),Art.ColorOf(Dark,.99),90);
             g.DrawRectangle(fade,null,new Rect(0,230,357,330));
             g.Pop();
-            Art.Logo(g,63,322,61);
-            Title("Sakura",35,384,43);
-            Label(Demo ? Ui.Local : Active && !Frozen ? Ui.Active : Ui.Paused,39,429,15,Mist);
+            Art.Logo(g,63,259,61);
+            Title("Sakura",35,322,43);
+            Label(Demo ? Ui.Local : Active && !Frozen ? Ui.Active : Ui.Paused,39,365,15,Mist);
+            string season=Ui.Seasons+"  ·  "+Ui.SeasonName((int)Options.Season);
+            bool picking=Hit("seasons",season,39,402,276,44);
+            g.DrawRoundedRectangle(Art.Ink(0x121627,.89),new Pen(Art.Ink(picking?Pink:Mist,picking?.8:.28),1),
+                new Rect(39,402,276,44),11,11);
+            g.DrawEllipse(Art.Ink(Accents[(int)Options.Season]),null,new Point(60,424),4,4);
+            Art.Text(g,season,76,423,14,White,"Segoe UI",true,false,1,199);
+            Art.Line(g,289,419,294,424,Pink,1,1.5);
+            Art.Line(g,294,424,289,429,Pink,1,1.5);
             Play(35,474);
             Art.Text(g,Ui.Scene,404,57,33,White,"Georgia",false,false,1,224);
             LanguageButton(642,37);
@@ -469,6 +511,7 @@ namespace Sakura.Studio
             g.PushClip(new RectangleGeometry(new Rect(0,0,900,560),22,22));
             if (Page==DisplaysPage) DisplayPicker();
             else if (Page==LanguagesPage) Languages();
+            else if (Page==SeasonsPage) Seasons();
             else if (Page==4)
             {
                 Cover();

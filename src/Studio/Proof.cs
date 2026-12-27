@@ -23,7 +23,7 @@ namespace Sakura.Studio
         public static void Run(bool film)
         {
             Ui.LanguageTag="en";
-            var options = new Preferences { Language="en" };
+            var options = new Preferences { Language="en", Season=Season.Spring };
             var valley = new Valley(Program.Root,options,Program.Moonlight);
             valley.Update(-3);
             var p = new PanelView { Landscape = valley.Image, Options=options, Setup=true };
@@ -39,6 +39,15 @@ namespace Sakura.Studio
             }
             if (!film)
             {
+                using (var notice=new Notice.Card("Sakura "+Install.Version,Ui.Upgrade,Ui.UpdateAction))
+                using (var image=new System.Drawing.Bitmap(notice.Width,notice.Height))
+                {
+                    notice.Opacity=0;
+                    notice.Show();
+                    notice.DrawToBitmap(image,notice.ClientRectangle);
+                    notice.Close();
+                    image.Save(Path.Combine(Program.Root,"ui-update.png"),System.Drawing.Imaging.ImageFormat.Png);
+                }
                 p.Frozen=true;
                 p.LayoutControls();
                 Save("ui-paused",900,560,p.Draw);
@@ -63,7 +72,7 @@ namespace Sakura.Studio
                 {
                     Ui.LanguageTag=tag;
                     p.UpdateLabel=Ui.Check;
-                    foreach (int page in new[]{0,1,2,3,PanelView.LanguagesPage,PanelView.DisplaysPage})
+                    foreach (int page in new[]{0,1,2,3,PanelView.LanguagesPage,PanelView.DisplaysPage,PanelView.SeasonsPage})
                     {
                         p.Page=page;
                         p.LayoutControls();
@@ -85,6 +94,26 @@ namespace Sakura.Studio
                 });
             }
         }
+        // Keep the celestial lighting fixed so the calendar can advance
+        // a year in sixteen seconds without flashing through lunar phases.
+        public static void Year()
+        {
+            var art=new Rendering.Landscape(Path.Combine(Program.Root,"Sakura.bin"),false);
+            var scene=new Rendering.CpuRenderer(art,Arrival.Seed);
+            var world=new Arrival(art.Anchors).World;
+            var output=Console.OpenStandardOutput();
+            var bytes=new byte[art.Width*art.Height*4];
+            var start=new DateTime(2026,10,16,15,0,0,DateTimeKind.Utc);
+            for (int frame=0;frame<480;frame++)
+            {
+                scene.SetTime(Program.Moonlight,true,start.AddDays(365.0*frame/480));
+                world.Step();
+                scene.Draw(world);
+                Buffer.BlockCopy(scene.Pixels,0,bytes,0,bytes.Length);
+                output.Write(bytes,0,bytes.Length);
+            }
+        }
+
         static void Movie(PanelView p, Valley valley)
         {
             const int width = 1600, height = 900;

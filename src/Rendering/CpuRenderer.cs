@@ -44,10 +44,11 @@ namespace Sakura.Rendering
             for (int n = 0; n < flowers.Length; n++)
             {
                 double x, y;
+                int ink = seasons.Ink[n];
+                if (ink==0) continue;
                 tree.Position(n, out x, out y);
                 int origin = (int)(x / scale + .5) + (int)(y / scale + .5) * width;
                 Landscape.Pixel[] dots = flowers[n].Dots;
-                int ink = flowers[n].Ink;
                 for (int j = 0; j < dots.Length; j++)
                 {
                     int i = origin + dots[j].Offset;
@@ -124,7 +125,7 @@ namespace Sakura.Rendering
                     if (d > 1.25)
                         continue;
                     int k = (y + j) * width + x + h;
-                    Pixels[k] = Rgb.Add(Pixels[k], Rgb.Color(v < -.36 ? 0xffc5d4 : (pale ? 0xff9fb9 : 0xff427e), alpha * Clamp((1.25 - d) * 2.8) * (.89 - .25 * u)));
+                    Pixels[k] = Rgb.Add(Pixels[k], Rgb.Color(v < -.36 ? seasons.Edge : (pale ? seasons.Pale : seasons.Petal), alpha * Clamp((1.25 - d) * 2.8) * (.89 - .25 * u)));
                 }
         }
     }

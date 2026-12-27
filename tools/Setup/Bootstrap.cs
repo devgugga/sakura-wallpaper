@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
-using System.Windows.Forms;
+using Sakura;
 
 static class Bootstrap
 {
@@ -36,7 +36,7 @@ static class Bootstrap
         }
         catch(Exception e)
         {
-            if (args.Length==0) MessageBox.Show(e.Message,"Sakura",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            if (args.Length==0) Notice.Error(e.Message);
             return 1;
         }
         finally

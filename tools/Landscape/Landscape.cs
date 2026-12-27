@@ -133,17 +133,8 @@ namespace Sakura.Landscape
             // for each of 6,900 airborne particles before illuminating the canopy.
             for (int i = 0; i < 6900 * 8; i++)
                 rng.NextDouble();
-            // A broad pool of ambient light behind the moving blossoms.
-            foreach (Flower f in flowers)
-            {
-                Vec v = Project(f.p);
-                int x = (int)(TX + (v.x - 540) * 1.13 + R(-55, 55));
-                int y = (int)(Ground + (v.y - shore) * 1.13 + R(-48, 48));
-                for (int j = -24; j <= 24; j++)
-                    for (int i = -24; i <= 24; i++)
-                        if (i * i + j * j < 432)
-                            DotAt(x + i, y + j, 0x010001, 1);
-            }
+            // Keep the original glyph seed after moving the glow to the renderer.
+            for (int i=0; i<flowers.Count*2; i++) rng.NextDouble();
 
             for (int i = 0; i < sky.Length; i++)
             {

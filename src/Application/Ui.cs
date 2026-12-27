@@ -432,6 +432,28 @@ namespace Sakura.Application
             "Zum Start",
             "最初に戻る",
             "返回首页"); } }
+        public static string Seasons { get { return Pick(
+            "Seasons","Estações","Estaciones","Saisons","Jahreszeiten","季節","季节"); } }
+        public static string Calendar { get { return Pick(
+            "Follows the São Paulo calendar", "Segue o calendário de São Paulo", "Según el calendario de São Paulo",
+            "Selon le calendrier de São Paulo", "Nach dem Kalender von São Paulo", "サンパウロの暦に合わせる", "跟随圣保罗的季节"); } }
+        public static string SeasonName(int index)
+        {
+            switch (index)
+            {
+                case 1: return Pick("Spring","Primavera","Primavera","Printemps","Frühling","春","春季");
+                case 2: return Pick("Summer","Verão","Verano","Été","Sommer","夏","夏季");
+                case 3: return Pick("Autumn","Outono","Otoño","Automne","Herbst","秋","秋季");
+                case 4: return Pick("Winter","Inverno","Invierno","Hiver","Winter","冬","冬季");
+                default: return Pick("Automatic","Automático","Automático","Automatique","Automatisch","自動","自动");
+            }
+        }
+        public static string Cancel { get { return Pick(
+            "Cancel","Cancelar","Cancelar","Annuler","Abbrechen","キャンセル","取消"); } }
+        public static string RemoveAction { get { return Pick(
+            "Uninstall","Desinstalar","Desinstalar","Désinstaller","Deinstallieren","アンインストール","卸载"); } }
+        public static string UpdateAction { get { return Pick(
+            "Update","Atualizar","Actualizar","Mettre à jour","Aktualisieren","更新","更新"); } }
         public static string ContinueAnimation { get { return Pick(
             "Resume", "Retomar", "Reanudar", "Reprendre", "Fortsetzen", "再開", "继续"); } }
         public static string AutoSave { get { return Pick(
