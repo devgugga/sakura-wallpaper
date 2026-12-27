@@ -411,6 +411,16 @@ namespace Sakura.Tests
                     Require(blocked && Preferences.Load(dir).Fps==15 && Directory.GetFiles(dir).Length==1,
                         "Failed save changed settings or leaked temporary files.");
                 }
+                File.WriteAllText(ini,"weather=1\nregion=-236,-466");
+                var legacy=Preferences.Load(dir);
+                Require(legacy.Weather==WeatherMode.Live && legacy.Region.North==-236 && legacy.Region.East==-466 &&
+                    legacy.Region.City=="" && !legacy.Region.Manual,"Legacy region lost.");
+                var utc=new DateTime(2026,12,24,17,0,0,DateTimeKind.Utc);
+                new Preferences { Night=true, Region=new WeatherRegion(35.69,139.69,"Tokyo","Tokyo · JP","Tokyo Standard Time",true) }.Save(dir);
+                var tokyo=Preferences.Load(dir);
+                Require(tokyo.Region.Manual && tokyo.Region.City=="Tokyo" && tokyo.Region.Area=="Tokyo · JP" &&
+                    tokyo.Calendar(utc)==new DateTime(2026,12,25,2,0,0) && tokyo.SkyTime(utc)==utc.AddHours(20),
+                    "Selected city or local night lost.");
                 File.WriteAllText(ini,"mode=999\nseason=999\nweather=999\nregion=40,1881");
                 Require(Preferences.Load(dir).Region==null && Preferences.Load(dir).Weather==WeatherMode.Clear,"Invalid weather settings.");
                 Require(Preferences.Load(dir).Season==Season.Auto,"Invalid season accepted.");

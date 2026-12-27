@@ -28,7 +28,8 @@ namespace Sakura.Application
         }
         public DateTime Calendar(DateTime utc)
         {
-            return Region == null ? utc.AddHours(-3) : utc.ToLocalTime();
+            if (Region == null) return utc.AddHours(-3);
+            return TimeZoneInfo.ConvertTimeFromUtc(utc, Region.Zone ?? TimeZoneInfo.Local);
         }
         public const string StudioWindow = "Sakura.Studio.Settings.v1";
         public const string Changed = @"Local\Sakura.Preferences.v1";
@@ -55,11 +56,14 @@ namespace Sakura.Application
                 }
                 if (kv.Length == 2 && kv[0] == "region")
                 {
-                    string[] parts = kv[1].Split(',');
+                    string[] fields = kv[1].Split('\t');
+                    string[] parts = fields[0].Split(',');
                     int north, east;
                     if (parts.Length == 2 && int.TryParse(parts[0], out north) && int.TryParse(parts[1], out east)
                         && north >= -900 && north <= 900 && east >= -1800 && east <= 1800)
-                        p.Region = new WeatherRegion(north / 10.0, east / 10.0);
+                        p.Region = fields.Length == 5
+                            ? new WeatherRegion(north / 10.0, east / 10.0, fields[1], fields[2], fields[3], fields[4]=="manual")
+                            : new WeatherRegion(north / 10.0, east / 10.0);
                     continue;
                 }
                 int v;
@@ -91,7 +95,9 @@ namespace Sakura.Application
             try
             {
                 File.WriteAllLines(tmp, new[] {
-                    "weather=" + (int)Weather, "region=" + (Region == null ? "" : Region.North + "," + Region.East),
+                    "weather=" + (int)Weather, "region=" + (Region == null ? "" : string.Join("\t",
+                        Region.North + "," + Region.East, Region.City, Region.Area, Region.ZoneId,
+                        Region.Manual ? "manual" : "windows")),
                     "language=" + Ui.Normalize(Language), "mode=" + (int)Mode, "season=" + (int)Season,
                     "eco=" + (Eco ? 1 : 0), "night=" + (Night ? 1 : 0), "touch=" + (Touch ? 1 : 0),
                     "petals=" + (Petals ? 1 : 0), "stars=" + (Stars ? 1 : 0), "fireflies=" + (Fireflies ? 1 : 0),
@@ -125,7 +131,10 @@ namespace Sakura.Application
         public DateTime SkyTime(DateTime utc)
         {
             if (!Night) return utc;
-            return Region == null ? utc.AddHours(-3).Date.AddHours(25) : Calendar(utc).Date.AddHours(22).ToUniversalTime();
+            if (Region == null) return utc.AddHours(-3).Date.AddHours(25);
+            var zone = Region.Zone ?? TimeZoneInfo.Local;
+            DateTime night = DateTime.SpecifyKind(Calendar(utc).Date.AddHours(22), DateTimeKind.Unspecified);
+            return zone.IsInvalidTime(night) ? utc : TimeZoneInfo.ConvertTimeToUtc(night, zone);
         }
     }
 

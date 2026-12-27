@@ -432,6 +432,45 @@ namespace Sakura.Application
             "Zum Start",
             "最初に戻る",
             "返回首页"); } }
+        public static string City { get { return Pick(
+            "City","Cidade","Ciudad","Ville",
+            "Stadt","都市","城市"); } }
+        public static string FindCity { get { return Pick(
+            "Choose city","Escolher cidade","Elegir ciudad","Choisir la ville",
+            "Stadt wählen","都市を選択","选择城市"); } }
+        public static string CityHint { get { return Pick(
+            "Search by city or city, region","Busque por cidade ou cidade, estado","Busca ciudad o ciudad, región","Ville ou ville, région",
+            "Stadt oder Stadt, Region","都市名または都市名, 地域","城市名或城市名, 地区"); } }
+        public static string CityTip { get { return Pick(
+            "Try “Santos, SP” or “Lisbon”.","Experimente “Santos, SP” ou “Lisboa”.","Prueba “Santos, SP” o “Madrid”.","Essayez « Paris » ou « Santos, SP ».",
+            "Zum Beispiel „Santos, SP“ oder „Berlin“.","例 Tokyo または Santos, SP","例如 Beijing 或 Santos, SP"); } }
+        public static string NoCity { get { return Pick(
+            "No match. Try another spelling.","Nenhum resultado. Tente outra grafia.","Sin resultados. Prueba otro nombre.","Aucun résultat. Essayez une autre orthographe.",
+            "Keine Treffer. Andere Schreibweise versuchen.","該当なし。別の表記をお試しください。","未找到结果，请尝试其他拼写。"); } }
+        public static string CityDefault { get { return Pick(
+            "Default","Padrão","Predeterminada","Par défaut",
+            "Standard","既定","默认"); } }
+        public static string CityManual { get { return Pick(
+            "Manual","Manual","Manual","Manuel",
+            "Manuell","手動","手动"); } }
+        public static string Estimated { get { return Pick(
+            "Windows · Estimated","Windows · Estimada","Windows · Estimada","Windows · Estimation",
+            "Windows · Geschätzt","Windows · 推定","Windows · 估算"); } }
+        public static string NearbyUnknown { get { return Pick(
+            "City not identified","Cidade não identificada","Ciudad sin identificar","Ville non identifiée",
+            "Stadt unbekannt","都市を特定できません","城市未知"); } }
+        public static string CityLocal { get { return Pick(
+            "Offline search","Busca offline","Búsqueda sin conexión","Recherche hors ligne",
+            "Offline-Suche","オフライン検索","离线搜索"); } }
+        public static string ResetCity { get { return Pick(
+            "Reset to São Paulo","Restaurar São Paulo","Restablecer São Paulo","Rétablir São Paulo",
+            "São Paulo wiederherstellen","サンパウロに戻す","恢复为圣保罗"); } }
+        public static string NextResults { get { return Pick(
+            "Next results","Próximos resultados","Siguientes resultados","Résultats suivants",
+            "Weiter","次の結果","下一页"); } }
+        public static string PreviousResults { get { return Pick(
+            "Previous results","Resultados anteriores","Resultados anteriores","Résultats précédents",
+            "Zurück","前の結果","上一页"); } }
         public static string Weather { get { return Pick(
             "Weather","Clima","Clima","Météo",
             "Wetter","天気","天气"); } }
@@ -445,7 +484,7 @@ namespace Sakura.Application
             "Location unavailable. Check Windows location settings.","Localização indisponível. Confira a localização no Windows.","Ubicación no disponible. Revisa los ajustes de Windows.","Position indisponible. Vérifiez vos paramètres Windows.",
             "Standort fehlt. Windows-Einstellungen prüfen.","Windows の位置情報の設定をご確認ください。","位置不可用。请检查 Windows 定位设置。"); } }
         public static string Privacy { get { return Pick(
-            "Stores an approximate area (0.1°) for sun and seasons.","Salva a região aproximada (0,1°) para o sol e as estações.","Guarda la zona (0,1°) para el sol y las estaciones.","Zone arrondie (0,1°) pour le soleil et les saisons.",
+            "Saves the city and approximate region (0.1°) on this PC.","Salva a cidade e a região aproximada (0,1°) neste PC.","Guarda la zona (0,1°) para el sol y las estaciones.","Zone arrondie (0,1°) pour le soleil et les saisons.",
             "Region (0,1°) für Sonne und Jahreszeiten speichern.","太陽と季節のために、およその位置（0.1°）を保存します。","保存大致区域（0.1°），用于太阳和季节。"); } }
         public static string PrivacyLive { get { return Pick(
             "Only Live sends this area to Open-Meteo every 15 min.","Só o modo Ao vivo envia a região ao Open-Meteo a cada 15 min.","Solo En vivo envía la zona a Open-Meteo cada 15 min.","Seul le direct envoie la zone à Open-Meteo toutes les 15 min.",

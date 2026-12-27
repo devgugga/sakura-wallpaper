@@ -90,6 +90,21 @@ namespace Sakura.Studio
                         Save("ui-"+tag+"-"+page,900,560,p.Draw);
                     }
                 }
+                p.Catalog=new CityCatalog();
+                foreach (var language in new[]{"pt-BR","en"})
+                {
+                    Ui.LanguageTag=language;
+                    options.Region=p.Catalog.Nearest(-22.90556,-47.06083);
+                    p.Page=PanelView.WeatherPage;
+                    p.LayoutControls();
+                    Save("ui-"+language+"-location",900,560,p.Draw);
+                    p.Page=PanelView.CityPage;
+                    p.Search.Text=language=="pt-BR" ? "Santa Maria" : "Springfield";
+                    p.SetResults(p.Catalog.Search(p.Search.Text));
+                    p.LayoutControls();
+                    Save("ui-"+language+"-cities",900,560,p.Draw);
+                }
+                options.Region=null;
                 Ui.LanguageTag="en";
             }
             p.Page=4; p.Growth=1.86; p.LayoutControls();

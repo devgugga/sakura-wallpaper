@@ -39,7 +39,9 @@ try {
     }
     $files = @('Sakura.exe','Sakura.Studio.exe','Sakura.Domain.dll','Sakura.Application.dll','Sakura.Rendering.dll','Sakura.bin')
     $paths = @($files | ForEach-Object { Join-Path $out $_ })
-    $paths += @('package\Preview.cmd','package\Eco.cmd','package\Stop.cmd','package\Quickstart.txt','LICENSE')
+    $license = Join-Path $out 'LICENSE'
+    Get-Content -LiteralPath 'LICENSE','data/Notices.txt' -Encoding UTF8 | Set-Content -LiteralPath $license -Encoding UTF8
+    $paths += @('package\Preview.cmd','package\Eco.cmd','package\Stop.cmd','package\Quickstart.txt',$license)
     Compress-Archive -LiteralPath $paths -DestinationPath 'artifacts\Sakura-Windows-x64.zip' -Force
     & "$framework\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 `
         /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll `

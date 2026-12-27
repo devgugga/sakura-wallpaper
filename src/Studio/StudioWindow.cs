@@ -128,6 +128,7 @@ namespace Sakura.Studio
             panel.Startup=(panel.Installed || panel.Setup) && Install.AtLogin;
             RefreshDisplays();
             panel.Chosen=Choose;
+            panel.BeginSearch();
             panel.Page=menu?3:0;
             panel.Landscape=Picture(menu);
             panel.LayoutControls();
@@ -170,7 +171,7 @@ namespace Sakura.Studio
                 }));
             };
             Activated += delegate {
-                if ((panel.Page==3 || (Picker(panel.Page) && pickerReturn==3)) && !panel.Demo && !revealing)
+                if (panel.Page!=PanelView.CityPage && (panel.Page==3 || (Picker(panel.Page) && pickerReturn==3)) && !panel.Demo && !revealing)
                 {
                     SyncPlayback();
                     panel.LayoutControls();
@@ -204,13 +205,16 @@ namespace Sakura.Studio
                 {
                     e.Handled=true;
                     if (e.IsRepeat) return;
-                    if (revealing) Finish(); else if (Picker(panel.Page)) Go(pickerReturn); else Close();
+                    if (revealing) Finish();
+                    else if (panel.Page==PanelView.CityPage) Go(PanelView.WeatherPage);
+                    else if (Picker(panel.Page)) Go(pickerReturn);
+                    else Close();
                 }
                 if(e.Key==Key.Enter && !Picker(panel.Page) && !revealing && !(Keyboard.FocusedElement is Button))
                     Choose(panel.Page<2?"next":panel.Page==2?"finish":"close");
             };
             MouseLeftButtonDown += delegate(object sender,MouseButtonEventArgs e) {
-                if (!revealing && e.LeftButton==MouseButtonState.Pressed && !(e.Source is Button)) DragMove();
+                if (!revealing && e.LeftButton==MouseButtonState.Pressed && !(e.Source is Button) && !(e.Source is TextBox) && !panel.Search.IsMouseOver) DragMove();
             };
         }
 
@@ -372,7 +376,45 @@ namespace Sakura.Studio
             if (p.Weather == WeatherMode.Live) poll.Start(); else poll.Stop();
         }
 
-        static WeatherRegion Locate()
+        readonly Lazy<System.Threading.Tasks.Task<CityCatalog>> places =
+            new Lazy<System.Threading.Tasks.Task<CityCatalog>>(() => System.Threading.Tasks.Task.Run(() => new CityCatalog()));
+
+        async void OpenCities()
+        {
+            panel.Search.Clear();
+            panel.SetResults(new int[0]);
+            Go(PanelView.CityPage);
+            panel.Search.Focus();
+            try
+            {
+                panel.Catalog = await places.Value;
+                if (IsLoaded && panel.Page==PanelView.CityPage) panel.Query();
+            }
+            catch (Exception error)
+            {
+                if (IsLoaded && panel.Page==PanelView.CityPage) ShowError(error.Message);
+            }
+        }
+
+        // A v0.7 preference has only the rounded cell. Resolve its label when
+        // Weather is opened without requesting a new Windows fix or saving it.
+        async void ResolvePrevious()
+        {
+            var previous=panel.Options.Region;
+            if (previous==null || previous.City.Length>0) return;
+            int request=locationRequest;
+            try
+            {
+                var catalog=await places.Value;
+                var area=catalog.Nearest(previous.North*.1,previous.East*.1);
+                if (request!=locationRequest || !IsLoaded || panel.Options.Region!=previous) return;
+                panel.Options.Region=area;
+                panel.InvalidateVisual();
+            }
+            catch (Exception e) { Trace.WriteLine(e); }
+        }
+
+        static WeatherRegion Locate(CityCatalog catalog)
         {
             // The watcher lives for one explicit request. Nothing outside this
             // method sees the original fix, and denied access has no IP fallback.
@@ -385,7 +427,7 @@ namespace Sakura.Studio
                     var position = watcher.Position;
                     var fix = position.Location;
                     if (fix != null && !fix.IsUnknown && position.Timestamp >= DateTimeOffset.UtcNow.AddHours(-1))
-                        return new WeatherRegion(fix.Latitude,fix.Longitude);
+                        return catalog.Nearest(fix.Latitude,fix.Longitude);
                     System.Threading.Thread.Sleep(200);
                 }
                 return null;
@@ -400,7 +442,12 @@ namespace Sakura.Studio
             panel.LocationError = null;
             panel.InvalidateVisual();
             WeatherRegion area = null;
-            try { area = await System.Threading.Tasks.Task.Run(() => Locate()); }
+            try
+            {
+                var catalog=await places.Value;
+                if (request!=locationRequest || !IsLoaded) return;
+                area = await System.Threading.Tasks.Task.Run(() => Locate(catalog));
+            }
             catch (Exception) { }
             if (request != locationRequest || !IsLoaded) return;
             panel.Finding = false;
@@ -427,7 +474,7 @@ namespace Sakura.Studio
 
         static bool Picker(int page)
         {
-            return page==PanelView.LanguagesPage || page==PanelView.DisplaysPage || page==PanelView.SeasonsPage || page==PanelView.WeatherPage;
+            return page==PanelView.LanguagesPage || page==PanelView.DisplaysPage || page==PanelView.SeasonsPage || page==PanelView.WeatherPage || page==PanelView.CityPage;
         }
 
         void Go(int page)
@@ -442,6 +489,7 @@ namespace Sakura.Studio
                 panel.LocationError = null;
             }
             panel.Page=page;
+            if (page==PanelView.WeatherPage) ResolvePrevious();
             box.Opacity=page==3 && !stable ? 0 : 1;
             MarkSettings();
             CheckUpdates(false);
@@ -464,6 +512,25 @@ namespace Sakura.Studio
             var previous=p.Copy();
             try
             {
+                if (panel.Page==PanelView.CityPage && id.StartsWith("city-"))
+                {
+                    if (id=="city-back") { Go(PanelView.WeatherPage); return; }
+                    if (id=="city-prev" || id=="city-next")
+                    {
+                        panel.MoveSelection(id=="city-prev" ? -5 : 5);
+                        panel.Search.Focus();
+                        return;
+                    }
+                    int row;
+                    if (!int.TryParse(id.Substring(5),out row)) return;
+                    var selected=panel.Selection(row);
+                    if (selected!=null)
+                    {
+                        ApplyWeather(p.Weather,selected);
+                        if (panel.Error==null) Go(PanelView.WeatherPage);
+                    }
+                    return;
+                }
                 if (panel.Page==PanelView.WeatherPage && id.StartsWith("weather-"))
                 {
                     ApplyWeather((WeatherMode)int.Parse(id.Substring(8)), p.Region);
@@ -497,8 +564,15 @@ namespace Sakura.Studio
                 {
                     case "close": Close(); return;
                     case "weather": pickerReturn=panel.Page; Go(PanelView.WeatherPage); RefreshWeather(); return;
+                    case "cities": OpenCities(); return;
+                    case "geonames": Process.Start("https://www.geonames.org/"); return;
                     case "locate": UseLocation(); return;
-                    case "reset-place": locationRequest++; panel.Finding=false; ApplyWeather(p.Weather,null); return;
+                    case "reset-place":
+                        locationRequest++;
+                        panel.Finding=false;
+                        ApplyWeather(p.Weather,null);
+                        if (panel.Error==null) Go(PanelView.WeatherPage);
+                        return;
                     case "open-meteo": Process.Start("https://open-meteo.com/"); return;
                     case "data-license": Process.Start("https://creativecommons.org/licenses/by/4.0/"); return;
                     case "seasons": pickerReturn=panel.Page; Go(PanelView.SeasonsPage); return;
@@ -670,6 +744,33 @@ namespace Sakura.Studio
                 Choose("weather"); Choose("weather-4"); Choose("return");
                 if (panel.Page!=3 || Preferences.Load(folder).Weather!=WeatherMode.Storm || box.Opacity!=1)
                     throw new Exception("Weather selection failed.");
+                var placesDb=places.Value.GetAwaiter().GetResult();
+                var fix=placesDb.Nearest(-23.5505,-46.6333);
+                if (fix.City!="São Paulo" || fix.Manual || fix.North!=-236 || placesDb.Nearest(0,0).City!="")
+                    throw new Exception("Estimated city lookup failed.");
+                var filtered=placesDb.Search("sao paulo, SP");
+                if (filtered.Length==0 || placesDb.Name(filtered[0])!="São Paulo" ||
+                    placesDb.Search("Santa Maria, RS").Length==0 || placesDb.Search("zzzznone").Length!=0)
+                    throw new Exception("Offline city search failed.");
+                Choose("weather"); Choose("cities");
+                panel.Search.Text="Springfield";
+                panel.SetResults(placesDb.Search(panel.Search.Text));
+                Choose("city-next");
+                if (panel.Selection(0)==null || panel.Selection(0).City!="Springfield")
+                    throw new Exception("Pagination failed.");
+                panel.Search.Text="Tokyo";
+                panel.SetResults(placesDb.Search(panel.Search.Text));
+                Choose("city-0");
+                var city=Preferences.Load(folder);
+                if (panel.Page!=PanelView.WeatherPage || city.Region==null || !city.Region.Manual ||
+                    city.Region.ZoneId!="Tokyo Standard Time" || city.Weather!=WeatherMode.Storm)
+                    throw new Exception("Manual city selection failed.");
+                Choose("cities"); Choose("city-back");
+                if (panel.Page!=PanelView.WeatherPage || panel.Options.Region==null)
+                    throw new Exception("Back lost the selected city.");
+                Choose("cities"); Choose("reset-place"); Choose("return");
+                if (panel.Page!=3 || Preferences.Load(folder).Region!=null)
+                    throw new Exception("City reset failed.");
                 Choose("fps30");
                 if (Preferences.Load(folder).Fps!=30) throw new Exception("Automatic save failed.");
                 using (File.Open(ini,FileMode.Open,FileAccess.Read,FileShare.Read)) Choose("fps15");

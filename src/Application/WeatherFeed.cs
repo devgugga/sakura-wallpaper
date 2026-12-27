@@ -11,15 +11,39 @@ namespace Sakura.Application
 {
     public enum WeatherMode { Clear, Live, Drizzle, Rain, Storm }
 
-    // Store only a regional grid cell. Null means the public São Paulo reference.
+    // A null region selects the public São Paulo reference. Coordinates from
+    // the device never leave this type at their original precision.
     public sealed class WeatherRegion
     {
         public readonly int North, East;
-        public WeatherRegion(double lat, double lon)
+        public readonly string City, Area, ZoneId;
+        public readonly bool Manual;
+        public readonly TimeZoneInfo Zone;
+
+        public WeatherRegion(double lat, double lon, string city = "", string area = "",
+            string zone = "", bool manual = false)
         {
             if (!(Math.Abs(lat) <= 90 && Math.Abs(lon) <= 180)) throw new ArgumentOutOfRangeException();
             North = (int)Math.Round(lat * 10);
             East = (int)Math.Round(lon * 10);
+            City = Clean(city);
+            Area = Clean(area);
+            ZoneId = Clean(zone);
+            if (ZoneId.Contains("\\") || ZoneId.Contains("/")) ZoneId = "";
+            Manual = manual && City.Length > 0;
+            if (ZoneId.Length > 0)
+            {
+                try { Zone = TimeZoneInfo.FindSystemTimeZoneById(ZoneId); }
+                catch (TimeZoneNotFoundException) { }
+                catch (InvalidTimeZoneException) { }
+            }
+        }
+
+        static string Clean(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > 255 ||
+                value.IndexOfAny(new[] { '=', '\r', '\n', '\t', '\0' }) >= 0) return "";
+            return value;
         }
     }
 

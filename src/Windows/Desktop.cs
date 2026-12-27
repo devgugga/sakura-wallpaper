@@ -276,6 +276,7 @@ namespace Sakura.Windows
                 settings.X != next.X || settings.Y != next.Y;
             bool quality = settings.Eco != next.Eco;
             bool lighting = settings.Night != next.Night || settings.Season != next.Season ||
+                (settings.Region == null ? "" : settings.Region.ZoneId) != (next.Region == null ? "" : next.Region.ZoneId) ||
                 settings.Weather != next.Weather || settings.Latitude != next.Latitude || settings.Longitude != next.Longitude;
             weatherCheck = DateTime.MinValue;
             settings = next;

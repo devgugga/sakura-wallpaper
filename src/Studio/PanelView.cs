@@ -10,7 +10,7 @@ using Bounds = System.Drawing.Rectangle;
 
 namespace Sakura.Studio
 {
-    sealed class PanelView : Canvas
+    sealed partial class PanelView : Canvas
     {
         public int Page;
         public double Time, Growth, Enter = 1;
@@ -437,24 +437,23 @@ namespace Sakura.Studio
                 Art.Line(g,300,y+27,304,y+31,color,1,1.8);
                 Art.Line(g,304,y+31,314,y+21,color,1,1.8);
             }
-            var card=new Rect(379,277,471,209);
+            var card=new Rect(379,235,471,251);
             g.DrawRoundedRectangle(Art.Ink(0x0b1020,.94),new Pen(Art.Ink(Mist,.26),1),card,16,16);
-            string place=Options.Region==null ? "São Paulo · BR" : Ui.Device;
-            Label(place,404,308,18,White,true);
+            DrawPlace(404,263,419);
             string status=LocationError;
             if (status==null && Options.Weather==WeatherMode.Live)
             {
                 var sample=Options.Current;
                 status=sample==null ? (Fetching ? Ui.Checking : Ui.Unavailable) :
-                    string.Format("{0:HH:mm}   ·   {1:0.#} mm/h   ·   {2:0} km/h",sample.Utc.ToLocalTime(),
+                    string.Format("{0:HH:mm}   ·   {1:0.#} mm/h   ·   {2:0} km/h",Options.Calendar(sample.Utc),
                         sample.Millimeters,sample.Speed);
             }
             if (status==null) status=Ui.WeatherName((int)Options.Weather)+"   ·   Offline";
             Art.Text(g,status,404,336,13,LocationError==null?0xa1d9ffu:Pink,"Segoe UI",false,false,1,416);
             Art.Text(g,Ui.Privacy,404,367,13,Mist,"Segoe UI",false,false,1,419);
             Art.Text(g,Ui.PrivacyLive,404,388,13,Mist,"Segoe UI",false,false,1,419);
-            Segment("locate",Finding?Ui.Checking:Ui.Locate,404,424,273,Options.Region!=null);
-            Segment("reset-place","São Paulo",688,424,137,Options.Region==null);
+            Segment("locate",Finding?Ui.Checking:Ui.Locate,404,424,245,Options.Region!=null && !Options.Region.Manual);
+            Segment("cities",Ui.FindCity,660,424,165,Options.Region!=null && Options.Region.Manual);
             bool source=Hit("open-meteo","Open-Meteo",399,492,152,35);
             Label("Open-Meteo  ↗",405,509,13,source?Pink:Mist,true);
             bool licence=Hit("data-license","CC BY 4.0",676,492,158,35);
@@ -565,6 +564,7 @@ namespace Sakura.Studio
         public void LayoutControls()
         {
             Reset();
+            if (Page==CityPage && Error==null) AttachSearch();
             using(var dc=new DrawingGroup().Open()) Draw(dc);
         }
         protected override void OnRender(DrawingContext context) { Draw(context); }
@@ -577,6 +577,7 @@ namespace Sakura.Studio
             else if (Page==LanguagesPage) Languages();
             else if (Page==SeasonsPage) Seasons();
             else if (Page==WeatherPage) Climate();
+            else if (Page==CityPage) Cities();
             else if (Page==4)
             {
                 Cover();
