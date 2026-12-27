@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="#install-sakura"><strong>Install Sakura</strong></a> ·
+  <a href="#four-seasons">Four seasons</a> ·
   <a href="#displays">Displays</a> ·
   <a href="#a-day-in-30-seconds">Explore the sky</a> ·
   <a href="#build-from-source">Build from source</a> ·
@@ -38,6 +39,21 @@ Open **Sakura Wallpaper** from the Start menu to change the frame rate, switch m
 
 **Look for the blossom in the Windows system tray.** Click it to reopen Studio. Right-click to freeze the animation in place, resume it or quit Sakura. Windows may put the blossom under the hidden icons arrow.
 
+## Four seasons
+
+Open **Seasons** under the tree in Studio. Leave it on **Automatic** to follow the southern year in São Paulo, or choose a season to keep it all year. The sun and lunar phase still follow the date. Each group of characters changes at its own pace.
+
+![Spring blossoms beside the water, summer fireflies, autumn leaves and a winter aurora over the same lake](docs/seasons.png)
+
+| Season | Look closely |
+| --- | --- |
+| Spring | Pink blossoms return in clusters. Wildflowers open on the banks. |
+| Summer | Reeds sway beside floating flowers. Fireflies cast short trails on the lake. |
+| Autumn | Copper leaves spin away from the thinning crown. The valley glows amber. |
+| Winter | Snow gathers on distant ridges. A pale aurora hangs above the exposed branches. |
+
+These are artistic seasons. Snow and the aurora are part of the illustration. The scene needs no location access or weather service.
+
 ## Displays
 
 Open the monitor selector in Studio. Choose **Duplicate** to see the same petals touch the water on every screen. Choose **Span** to watch one lake stretch from the moon to the tree.
@@ -61,7 +77,7 @@ Coming from v0.2.0? Close Studio and run the [latest installer](https://github.c
 <details>
 <summary><strong>Portable edition, pause and removal</strong></summary>
 
-Setup installs to `%LOCALAPPDATA%\Programs\Sakura` for your Windows account. Sign-in launch is optional. Choose **Quit Sakura** from the tray to reveal your original Windows background. To uninstall, close Studio, open **Windows Settings → Apps → Installed apps**, find **Sakura Wallpaper** and choose **Uninstall**. Confirm removal in the dialog. This also removes your preferences and Sakura shortcuts.
+Setup installs to `%LOCALAPPDATA%\Programs\Sakura` for your Windows account. Sign-in launch is optional. When enabled, setup uses a Windows logon task for your account, with a Startup shortcut as a fallback. Updating migrates an enabled Sakura shortcut when the task can be registered. Turn **Start with Windows** off in Studio to disable it. Choose **Quit Sakura** from the tray to reveal your original Windows background. To uninstall, close Studio, open **Windows Settings → Apps → Installed apps**, find **Sakura Wallpaper** and choose **Uninstall**. Confirm removal in the dialog. This also removes your preferences and Sakura shortcuts.
 
 For the portable edition, extract the entire `Sakura-Windows-x64.zip` into a writable folder. Keep the libraries and `Sakura.bin` beside the executables.
 
@@ -150,7 +166,7 @@ The [opening animation](src/Studio/Reveal.cs) and [ASCII flower](src/Studio/Artw
 
 ## On the horizon
 
-A selectable reference city, seasonal blossoms and rain that shares the lake with the falling petals. Weather sync is planned as an opt-in feature with offline defaults.
+A selectable reference city and rain that shares the lake with the falling petals. Weather sync is planned as an opt-in feature with offline defaults.
 
 ---
 

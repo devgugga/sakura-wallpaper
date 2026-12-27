@@ -4,6 +4,8 @@ https://github.com/devgugga/sakura-wallpaper
 Open Sakura.Studio.exe to explore the welcome sequence and settings.
 Select the globe to change language. "Watch the opening" previews the petal.
 "Apply to desktop" starts the selected scene. Esc skips the reveal.
+Seasons follows the Sao Paulo calendar. Pick a season to keep it all year.
+Start with Windows uses a per-user logon task or a Startup shortcut.
 Open the monitor selector for Single display, Duplicate or Span.
 Span works across a horizontal row of landscape displays.
 Changes apply immediately. Pause freezes the frame. Resume continues the animation.
@@ -32,6 +34,8 @@ Abra Sakura.Studio.exe para explorar o Sakura e configurar o wallpaper.
 feche o Studio e abra Configuracoes > Aplicativos > Aplicativos instalados.
 Use o globo para escolher o idioma e clique na versao no Studio instalado para atualizar.
 
+Em Estacoes, escolha uma estacao ou o calendario automatico de Sao Paulo.
+Iniciar com o Windows usa uma tarefa de logon ou um atalho de inicializacao.
 Em Monitores, escolha um monitor, Duplicar ou Estender.
 Para estender, alinhe os monitores em modo paisagem lado a lado no Windows.
 As mudancas sao aplicadas na hora. Pausar congela a cena. Retomar continua a animacao.
