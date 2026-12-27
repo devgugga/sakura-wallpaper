@@ -34,7 +34,7 @@ Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree]
   <em>Everything starts with a single petal.</em>
 </p>
 
-Sakura starts in your Windows display language when supported, with English as the fallback. Use the globe on the welcome screen or in Studio to switch between **English**, **Português (BR)**, **Español**, **Français**, **Deutsch**, **日本語** and **简体中文**.
+Sakura starts in your Windows display language when supported, with English as the fallback. Use the globe on the welcome screen or in Studio to switch between **English**, **Brazilian Portuguese**, **Spanish**, **French**, **German**, **Japanese** and **Simplified Chinese**.
 
 Open **Sakura Wallpaper** from the Start menu to change the frame rate, switch monitors, or toggle mouse interaction, petals, fireflies, stars and meteors. [Studio](docs/studio.png) applies each change to the running scene and saves it in `Sakura.ini`. Choose **Pause** to freeze the current frame or **Resume** to bring it back to life. Close the panel and only the wallpaper keeps running.
 
@@ -87,11 +87,15 @@ Open the monitor selector in Studio. Choose **Duplicate** to see the same petals
 | Duplicate | Every screen shows the full scene. Brush the blossoms on one and watch them move on all of them. |
 | Span | Landscape displays arranged side by side share a single scene, ordered from left to right. |
 
-Span divides the image by aspect ratio. A 1080p and a 4K screen with the same proportions each get half the valley. Align the screens in **Windows Settings → System → Display** so they form a horizontal row. If the layout no longer supports Span, Sakura falls back to one monitor.
+Span draws a [wider valley](docs/panorama.png) with its own mountain ranges. The tree keeps its proportions, and Studio divides the scene by aspect ratio. A 1080p and a 4K screen with the same proportions each get half the valley. Align the screens in **Windows Settings → System → Display** so they form a horizontal row. If the layout no longer supports Span, Sakura falls back to one monitor.
 
 ## Updates
 
 Open Studio from the tray. The version number in the upper left doubles as an update button. Installed copies check the latest public GitHub release when Studio opens. Click **Update to** and confirm the download. Studio verifies the installer against the SHA-256 digest published by GitHub before opening it. Confirm the upgrade to keep your settings and sign-in choice.
+
+After an upgrade, Studio opens **What’s new** once in your chosen language. Click the pink petal below **Watch the opening** to read the notes again. The notes work offline.
+
+![Studio release notes beside the moonlit tree](docs/whats-new.png)
 
 Coming from v0.2.0? Close Studio and run the [latest installer](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Setup.exe) once to enable future checks. Only Live weather connects the wallpaper process to the network. Portable copies can be updated by extracting a fresh ZIP and copying over `Sakura.ini` after stopping the old session.
 
@@ -141,17 +145,27 @@ Sakura uses the computer’s clock to calculate sunlight for **São Paulo, Brazi
 
 Both modes run the same simulation at 30 steps per second. Studio lets you set a target of **15**, **24** or **30 FPS**. The default is 15.
 
-| Mode | Internal resolution | Direct3D 11 frame pacing |
+| Mode | Single display or Duplicate | Span across two 16:9 displays |
 | --- | --- | --- |
-| Detailed · Detalhado | 2560 × 1440 | Holds the selected target while visible, even when another monitor has focus. |
-| Eco · Econômico | 1280 × 720 | Drops to 8 FPS at rest and returns to the selected target during interaction. |
+| Detailed | 2560 × 1440 | 5120 × 1440 |
+| Eco | 1280 × 720 | 2560 × 720 |
 
-All displays share one simulation and one rendered frame. Span shares the internal resolution across the row. Detailed preserves more of the ASCII texture on wide layouts. Sakura pauses automatically when it detects that all active displays are covered. If the GPU device fails to start or is lost, the CPU renderer takes over with the same idle policy as Eco.
+These are internal rendering resolutions. Both modes target your selected frame rate while visible, even when the pointer stops or moves to another display. All outputs share one simulation. Sakura pauses when all active displays are covered. If the GPU device fails, the CPU renderer takes over. Actual frame rates depend on hardware and system load.
 
 <details>
 <summary><strong>Measure performance or troubleshoot the desktop</strong></summary>
 
-With the wallpaper visible, run `.\tools\Measure-Wallpaper.ps1 -Seconds 60` from the repository root. It reports the rendering backend, frames submitted, process CPU as a share of the whole machine and working set sampled once a second.
+One example with **Thunderstorm** running on a 1080p display and a 4K display in Span. Each row covers 60 seconds after warm-up with a 30 FPS target on Windows, eight logical processors and an RTX 3070.
+
+| Version and mode | Submitted FPS | CPU mean / 1 s peak | 3D engine mean | Private working set mean |
+| --- | ---: | ---: | ---: | ---: |
+| 0.9.0 Detailed | 29.86 | 0.79% / 2.16% | 4.73% | 20.55 MiB |
+| 0.10.0 Detailed | 29.58 | 0.71% / 1.55% | 7.39% | 21.49 MiB |
+| 0.10.0 Eco | 29.71 | 0.84% / 1.76% | 2.93% | 20.99 MiB |
+
+The wider Detailed scene draws twice as many columns as the earlier version. Eco reduced GPU use in this sample. CPU usage varied with system load. These process counters exclude the desktop compositor.
+
+With the wallpaper visible, run `.\tools\Measure-Wallpaper.ps1 -Seconds 60 -Gpu` from the repository root. It reports the rendering backend, frames submitted, process CPU as a share of the whole machine, the busiest 3D engine for the process when available, and both private and total resident memory. Add `-Csv artifacts/run.csv` to keep the one-second samples.
 
 To test CPU rendering directly, run `.\Sakura.exe --preview --cpu` from the application folder. Use `.\Sakura.exe --cpu` for the desktop.
 
