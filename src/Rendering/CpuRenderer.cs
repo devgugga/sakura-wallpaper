@@ -49,10 +49,24 @@ namespace Sakura.Rendering
                 }
         }
 
+        int[] oldSky;
+        internal override void RememberSky()
+        {
+            if (oldSky == null) oldSky = new int[sky.Length];
+            Array.Copy(sky, oldSky, sky.Length);
+        }
+
         public override void Draw(World state)
         {
             PrepareFlash(state);
-            if (flash == 0) Buffer.BlockCopy(sky, 0, Pixels, 0, sky.Length * 4);
+            int clouds = CloudBlend(state);
+            if (clouds == 0) oldSky = null;
+            if (clouds > 0)
+            {
+                for (int i = 0; i < sky.Length; i++)
+                    Pixels[i] = SkyPainter.Lerp(sky[i], oldSky[i], clouds);
+            }
+            else if (flash == 0) Buffer.BlockCopy(sky, 0, Pixels, 0, sky.Length * 4);
             else Illuminate();
             if (Options.Stars && painter.Night > .01)
                 Stars(state.Time);
@@ -60,7 +74,43 @@ namespace Sakura.Rendering
             DrawFlowers(state.Tree);
             Branches(state);
             Lake(state.Lake.Heights, state.Time);
+            AtmosphereLayers(state);
             Petals(state);
+        }
+
+        internal override void DrawAir(int[] field, bool upload, int top, int offset, int gain, int tint)
+        {
+            int dx = 4 * density / scale, dy = 4 / scale;
+            int rows = (field.Length / Pitch - 1) * dy;
+            for (int y = 0; y < rows; y++)
+            {
+                int row = y / dy * Pitch, v = y % dy;
+                int dest = (top + y) * width;
+                for (int x = 0; x < width; x += dx)
+                {
+                    int k = row + x / dx;
+                    uint a = (uint)field[k], b = (uint)field[k+1];
+                    uint c = (uint)field[k+Pitch], d = (uint)field[k+Pitch+1];
+                    if ((a | b | c | d) == 0) continue;
+                    int left = (int)(a >> 24) * (dy-v) + (int)(c >> 24) * v;
+                    int right = (int)(b >> 24) * (dy-v) + (int)(d >> 24) * v;
+                    for (int u = 0; u < dx; u++)
+                    {
+                        int light = (left * (dx-u) + right * u) / (dx * dy);
+                        int color = Rgb.Mul(tint, light);
+                        if (gain != 0)
+                            for (int shift = 0; shift < 24; shift += 8)
+                            {
+                                int l = (int)(a >> shift & 255) * (dy-v) + (int)(c >> shift & 255) * v;
+                                int r = (int)(b >> shift & 255) * (dy-v) + (int)(d >> shift & 255) * v;
+                                color += (((l * (dx-u) + r * u) / (dx * dy) * gain) >> 8) << shift;
+                            }
+                        int pos = x + u + offset;
+                        if (pos >= width) pos -= width;
+                        Pixels[dest + pos] = Rgb.Add(Pixels[dest + pos], color);
+                    }
+                }
+            }
         }
 
         void DrawFlowers(Canopy tree)
@@ -112,11 +162,12 @@ namespace Sakura.Rendering
             int shift = scale == 1 ? 0 : 1;
             int span = 8 * density >> shift;
             int[] pixels = Pixels;
+            SetLakeClock(t);
             for (int j = 0; j < World.Height - Shore; j += (j < Ground - Shore ? scale : 2))
             {
                 int row = ((Shore + j) / scale) * width;
                 int dx, ySky, yTree, level, shine;
-                ReflectionRow(j, t, out dx, out ySky, out yTree, out level, out shine);
+                ReflectionRow(j, out dx, out ySky, out yTree, out level, out shine);
                 int k = (1 + j / 3) * stride + 1;
                 for (int x = 0, dest = row; x < World.Width; x += 8, k++, dest += span)
                 {

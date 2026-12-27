@@ -18,9 +18,9 @@ namespace Sakura.Rendering
             public int Origin, Ink, Slot;
         }
         internal readonly short[] Ridges;
-        internal Pixel[] Character(int ch)
+        internal Pixel[] Character(int ch, int angle = 8)
         {
-            return atlas[ch * 16 + 8];
+            return atlas[ch * 16 + angle];
         }
 
         internal const string Credit = "@devgugga";
@@ -109,6 +109,23 @@ namespace Sakura.Rendering
                         wood[branch++] = new Wood { Origin = origin, Slot = slot, Ink = stamp.Ink };
                     }
                 }
+            }
+        }
+
+        // Optical depth on the coarse light grid. Use the projected branches
+        // so that the openings follow the crown on a wide display as well.
+        internal void Occlusion(byte[] map, int pitch, int step, int leaves)
+        {
+            foreach (var b in wood)
+            {
+                int x = b.Origin % Width * Scale / Density / step;
+                int y = b.Origin / Width * Scale / step;
+                if (y < map.Length / pitch) map[y * pitch + x] = 195;
+            }
+            foreach (var a in Anchors)
+            {
+                int k = (int)(a.Y / step) * pitch + (int)(a.X / step);
+                if (k < map.Length) map[k] = (byte)Math.Min(224, map[k] + leaves);
             }
         }
 

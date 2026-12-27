@@ -57,4 +57,18 @@ namespace Sakura.Application
             return stops[k].AddTicks((long)((stops[k + 1] - stops[k]).Ticks * (q - k)));
         }
     }
+
+    // A reproducible offline morning for Studio and the raw frame exporter.
+    public static class StormTour
+    {
+        public static readonly DateTime Morning = new DateTime(2026,10,14,10,4,0,DateTimeKind.Utc);
+        public const int BreakFrame = 134;
+        public static void Start(Preferences scene, World world)
+        {
+            scene.Season = Season.Spring;
+            scene.Weather = WeatherMode.Storm;
+            scene.Fps = 30;
+            world.Weather.Settle(scene.Forecast);
+        }
+    }
 }

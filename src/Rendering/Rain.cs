@@ -112,13 +112,17 @@ namespace Sakura.Rendering
                 double gain = (.5 + .48 * splash.Depth) * Sq(1 - age);
                 int x = (int)splash.X, y = (int)splash.Y;
                 Spark(x, y - (int)(8 * Math.Sin(age * 5)), 0xb9eeff, gain, 7);
+                // All seven points on each side share a color and falloff.
+                SparkStyle lower = Glow(0x80cbff, gain * .65, 4);
+                SparkStyle upper = Glow(0xc4deff, gain * .37, 3);
                 for (int j = -3; j <= 3; j++)
                 {
                     double u = j * .32;
                     int dx = (int)(r * u / stretch);
                     int dy = (int)(r * .24 * Math.Sqrt(1 - u * u));
-                    Spark(x + dx, y + dy, 0x80cbff, gain * .65, 4);
-                    Spark(x + dx, y - dy, 0xc4deff, gain * .37, 3);
+                    int px = (x + dx) * density / scale;
+                    PlaceSpark(px, (y + dy) / scale, lower);
+                    PlaceSpark(px, (y - dy) / scale, upper);
                 }
             }
         }

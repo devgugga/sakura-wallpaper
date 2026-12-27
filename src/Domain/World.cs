@@ -14,6 +14,7 @@ namespace Sakura.Domain
         public const double StepSeconds = 1.0 / 30;
         public readonly Ecosystem Life;
         public readonly Weather Weather;
+        public readonly Atmosphere Air;
         double breeze = -.48;
         public readonly Surface Lake = new Surface();
         public Canopy Tree { get; private set; }
@@ -42,6 +43,7 @@ namespace Sakura.Domain
         {
             Tree = new Canopy(flowers);
             Weather = new Weather(seed);
+            Air = new Atmosphere(seed);
             Life = new Ecosystem(this, seed);
             weather = new Random(seed);
             fall = new Random(seed ^ 0x1349);
@@ -79,6 +81,7 @@ namespace Sakura.Domain
             breeze += windVelocity * StepSeconds;
             Weather.Step(this);
             Wind = Math.Max(-2.4, Math.Min(2.4, breeze * (1 - .64 * Weather.Cloud) + Weather.Wind));
+            Air.Step(Weather, Wind);
             Tree.Step(Time, Wind);
             shower += StepSeconds * (1.9 + 9 * Math.Min(4, Wind * Wind) + Math.Abs(windVelocity) * 8);
             while (shower >= 1)

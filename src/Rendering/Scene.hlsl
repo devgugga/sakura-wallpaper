@@ -16,7 +16,7 @@ float4 BackgroundPS(float4 position : SV_Position) : SV_Target
 }
 
 // The cached alpha is the material response of each ridge, cloud and wood glyph.
-// Only run this shader in place of the background copy during a lightning pulse.
+// Replace the background copy only for a pulse or a clearing sky.
 int2 lightning()
 {
     return int2(rows[int2((1440 - SHORE) * 2 + 1, 0)].xy);
@@ -30,6 +30,12 @@ float3 highlight(int strength)
 float4 FlashPS(float4 position : SV_Position) : SV_Target
 {
     int2 p = int2(position.xy);
+    float clouds = rows[int2((1440 - SHORE) * 2 + 1, 0)].w;
+    if (clouds > 0)
+    {
+        float3 a = round(scene[p].rgb * 255), b = round(sky[p].rgb * 255);
+        return float4(floor(lerp(a, b, clouds / 256)) / 255, 1);
+    }
     int2 bolt = lightning();
     int d = max(0, 2048 - abs((int)((uint)p.x * SCALE / DENSITY) - bolt.y));
     int exposure = bolt.x * (44 + ((d * d * 212) >> 22)) >> 8;
@@ -48,6 +54,7 @@ struct Sprite
     float4 position : SV_Position;
     nointerpolation float4 data : TEXCOORD0;
     nointerpolation float4 shape : TEXCOORD1;
+    float2 local : TEXCOORD2;
 };
 
 Texture2D<float4> motion : register(t7);
@@ -81,8 +88,22 @@ Sprite place(uint vertex, uint id, bool blossom)
         s.data.xy = anchor * pixels + floor((s.data.xy - anchor + shift) * pixels + .5);
     }
     float radius = s.data.w >= 0 || s.shape.z == 0 ? s.shape.x : -s.data.w;
-    float2 corner = float2(vertex == 1 || vertex >= 4, vertex == 2 || vertex == 3 || vertex == 5);
-    float2 pos = s.data.xy - radius + corner * (2 * radius + 1);
+    // A tile may contain a narrow rotated character. Restrict rasterization
+    // to its own visible bounds, keeping the original center and texels.
+    float2 extent = float2(radius, radius);
+    if (s.data.w >= 0)
+    {
+        uint packed = (uint)s.data.w;
+        extent = float2((packed >> 11) & 15, (packed >> 15) & 15);
+        s.data.w = packed & 2047;
+    }
+    // Rain only touches columns between the two ends of the streak.
+    if (!blossom && s.data.w < 0 && s.shape.z < 0)
+        extent.x = min(radius, abs(s.shape.x));
+    float2 corner = float2(vertex & 1, vertex >> 1);
+    // Pixel centers stay half a texel inside the same sprite on every output.
+    s.local = corner * (2 * extent + 1) - extent;
+    float2 pos = s.data.xy + s.local;
     s.position = float4(pos * float2(2.0 / (2560 * DENSITY), -2.0 / 1440) * SCALE + float2(-1, 1), 0, 1);
     return s;
 }
@@ -99,7 +120,7 @@ Sprite CanopyVS(uint vertex : SV_VertexID, uint id : SV_InstanceID)
 
 float4 SpritePS(Sprite s) : SV_Target
 {
-    int2 offset = int2(s.position.xy) - int2(s.data.xy);
+    int2 offset = int2(floor(s.local));
     float3 ink = rgb((uint)s.data.z);
     int slot = (int)s.data.w;
     if (slot >= 0)
@@ -139,25 +160,45 @@ float4 SpritePS(Sprite s) : SV_Target
     return float4(floor(ink * intensity) / 255, 0);
 }
 
-float4 ScreenVS(uint id : SV_VertexID) : SV_Position
+struct Screen
 {
-    return float4(id == 1 ? 3 : -1, id == 2 ? -3 : 1, 0, 1);
+    float4 position : SV_Position;
+    float2 panorama : TEXCOORD0;
+};
+
+Screen ScreenVS(uint id : SV_VertexID)
+{
+    // SV_Position becomes local to the back buffer after viewport clipping.
+    float2 xy = float2(id == 1, id == 2);
+    Screen s;
+    s.panorama = xy * float2(2560 * DENSITY, 1440) * (2.0 / SCALE);
+    s.position = float4(xy * float2(4, -4) + float2(-1, 1), 0, 1);
+    return s;
 }
 
-float4 water(int2 p, bool upper)
+// The guarded simulation stays contiguous. A 512-float upload row avoids
+// a separate managed/native copy for each of the 161 logical wave rows.
+float heightAt(uint index)
 {
-    int j = (p.y - SHORE / SCALE) * SCALE;
+    return wave[int2(index & 511, index >> 9)];
+}
 
-    const int span = 8 * DENSITY / SCALE;
-    int cell = (uint)p.x / (uint)span;
+// One address, attenuation and tint per wave column and reflection row.
+// The final pass still resolves every individual reflected glyph texel.
+Texture2D<uint2> reflection : register(t9);
+uint2 ReflectionPS(float4 pos : SV_Position) : SV_Target
+{
+    int cell = (int)pos.x;
+    int j = (int)pos.y * SCALE;
     int x = cell * 8;
 
     // Match the CPU's paired scanlines below the island and the 8x3 wave grid.
     if (SCALE == 1 && j >= GROUND - SHORE)
-        j -= (j - (GROUND - SHORE)) & 1;
-    int2 k = int2(cell + 1, 1 + (uint)j / 3u);
-    float gx = wave[k + int2(1, 0)] - wave[k - int2(1, 0)];
-    float gy = wave[k + int2(0, 1)] - wave[k - int2(0, 1)];
+        j += j - (GROUND - SHORE);
+    const uint stride = 2560 / 8 + 2;
+    uint k = cell + 1 + stride * (1 + (uint)j / 3u);
+    float gx = heightAt(k + 1) - heightAt(k - 1);
+    float gy = heightAt(k + stride) - heightAt(k - stride);
     int4 row = int4(rows[int2(j * 2, 0)]);
     int4 lighting = int4(rows[int2(j * 2 + 1, 0)]);
     int dx = row.x;
@@ -179,7 +220,22 @@ float4 water(int2 p, bool upper)
         tint += highlight(glint);
     }
     int power = clamp(row.w + (int)(gy * 42), 12, 157);
-    int2 source = int2((uint)sx * DENSITY / SCALE + (p.x & (span - 1)), (uint)sy / SCALE);
+    uint3 color = min((uint3)tint, 255u);
+    // 13 bits for X, 11 for Y and 8 for the reflection gain.
+    uint address = (uint)sx * DENSITY / SCALE | (((uint)sy / SCALE) << 13) | ((uint)power << 24);
+    return uint2(address, color.r << 16 | color.g << 8 | color.b);
+}
+
+float4 water(int2 p, bool upper)
+{
+    const int span = 8 * DENSITY / SCALE;
+    int row = p.y - SHORE / SCALE;
+    if (!upper && SCALE == 1)
+        row = GROUND - SHORE + ((p.y - GROUND) >> 1);
+    uint2 sampleData = reflection[int2((uint)p.x / (uint)span, row)];
+    int2 source = int2((sampleData.x & 8191u) + (p.x & (span - 1)), (sampleData.x >> 13) & 2047u);
+    float power = sampleData.x >> 24;
+    float3 tint = rgb(sampleData.y);
     float3 mirrored = scene[source].rgb;
     if (!upper && source.y >= SHORE / SCALE)
         mirrored = shoreline[source - int2(0, SHORE / SCALE)].rgb;
@@ -196,10 +252,43 @@ float4 ShorePS(float4 position : SV_Position) : SV_Target
     return any(sky[p].rgb) ? float4(scene[p].rgb, 1) : reflected;
 }
 
-float4 LakePS(float4 position : SV_Position) : SV_Target
+float4 LakePS(Screen s) : SV_Target
 {
-    int2 p = int2(position.xy);
-    if (p.y < SHORE / SCALE) return float4(scene[p].rgb, 1);
-    if (p.y < GROUND / SCALE) return float4(shoreline[p - int2(0, SHORE / SCALE)].rgb, 1);
-    return water(p, false);
+    int2 p = int2(s.panorama);
+    float4 result = 0;
+    [branch] if (p.y < SHORE / SCALE) result = float4(scene[p].rgb, 1);
+    else if (p.y < GROUND / SCALE) result = float4(shoreline[p - int2(0, SHORE / SCALE)].rgb, 1);
+    else result = water(p, false);
+    return result;
+}
+
+Texture2D<float4> mist : register(t8);
+SamplerState linearClamp : register(s0);
+
+// Fuse the two atmospheric fields with the output pass. Panorama pixels
+// stay continuous even when the viewport starts on another display.
+float4 AirPS(Screen s) : SV_Target
+{
+    float4 base = LakePS(s);
+    float4 air = rows[int2((1440 - SHORE) * 2 + 2, 0)];
+    float2 p = floor(s.panorama);
+    float2 grid = float2(.25 / DENSITY, .25) * SCALE;
+    float3 light = 0;
+    // At the leftmost sun position (x=721) the first 15 grid
+    // columns carry no light. The rainbow begins farther right still.
+    [branch] if (air.x > 0 && p.y < 960 / SCALE && p.x >= 768 * DENSITY / SCALE)
+    {
+        float2 uv = (p * grid + .5) / float2(641,241);
+        float4 beam = floor(sky.SampleLevel(linearClamp,uv,0) * 255 + .0001);
+        light = floor(rgb((uint)air.x) * beam.a / 256) + floor(beam.rgb * air.y / 256);
+    }
+    [branch] if (air.z > 0 && p.y >= 792 / SCALE && p.y < 1048 / SCALE)
+    {
+        p -= float2(air.w,792 / SCALE);
+        if (p.x < 0) p.x += 2560 * DENSITY / SCALE;
+        float2 uv = (p * grid + .5) / float2(641,65);
+        float fog = floor(mist.SampleLevel(linearClamp,uv,0).a * 255 + .0001);
+        light += floor(rgb((uint)air.z) * fog / 256);
+    }
+    return float4(base.rgb + light / 255, 1);
 }

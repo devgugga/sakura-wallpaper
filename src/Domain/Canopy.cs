@@ -20,7 +20,13 @@ namespace Sakura.Domain
         const int Pitch = 34, Origin = 1100, Columns = 43, Rows = 33;
         const int Radius = 72;
         const int Count = Columns * Rows;
-        readonly int[] occupied;
+        struct WindSample
+        {
+            public int Node;
+            public WavePhase Sway, Gust, Lift;
+        }
+
+        readonly WindSample[] occupied;
         readonly int[] representative = new int[Count];
         readonly double[] sway = new double[Count], speed = new double[Count];
         readonly double[] touch = new double[Count], velocity = new double[Count];
@@ -48,13 +54,19 @@ namespace Sakura.Domain
                 representative[k] = i + 1;
             }
 
-            occupied = new int[count];
+            occupied = new WindSample[count];
             for (int k = 0, index = 0; k < Count; k++)
             {
                 if (representative[k] == 0)
                     continue;
-                occupied[index++] = k;
                 int row = k / Columns, col = k % Columns;
+                double phase = col * .27 - row * .11;
+                occupied[index++] = new WindSample {
+                    Node = k,
+                    Sway = new WavePhase(phase),
+                    Gust = new WavePhase(phase * 1.78 + .23 * row),
+                    Lift = new WavePhase(.29 * row + .46 * col)
+                };
                 height[k] = Math.Max(0, 1 - row / 30.0);
                 stiffness[k] = 10 + 3 * (1.8 + 1.1 * Math.Sin(.47 * col + .67 * row)) + 24 * (1 - height[k]);
             }
@@ -95,12 +107,15 @@ namespace Sakura.Domain
         internal void Step(double time, double wind)
         {
             const double dt = World.StepSeconds;
-            foreach (int k in occupied)
+            var swayClock = new WavePhase(1.23 * time);
+            var gustClock = new WavePhase(1.23 * time * 1.78);
+            var liftClock = new WavePhase(2.2 * time);
+            for (int n = 0; n < occupied.Length; n++)
             {
-                int i = k % Columns, j = k / Columns;
+                int k = occupied[n].Node;
                 double h = height[k];
-                double phase = 1.23 * time + i * .27 - j * .11;
-                double field = wind * (1 + .36 * Math.Sin(phase)) + .16 * Math.Sin(phase * 1.78 + .23 * j);
+                double field = wind * (1 + .36 * swayClock.SineWith(occupied[n].Sway))
+                    + .16 * gustClock.SineWith(occupied[n].Gust);
                 double target = h * h * 23 * field;
                 speed[k] += dt * ((target - sway[k]) * stiffness[k] - speed[k] * 5.2);
                 sway[k] += dt * speed[k];
@@ -109,21 +124,28 @@ namespace Sakura.Domain
                 if (Math.Abs(touch[k]) + Math.Abs(velocity[k]) < .0001)
                     touch[k] = velocity[k] = 0;
                 flex[k] = sway[k] + .11 * h * speed[k] + touch[k];
-                lift[k] = .32 * sway[k] + h * Math.Sin(2.2 * time + .29 * j + .46 * i) * (1.6 + Math.Abs(wind)) + .27 * touch[k];
+                lift[k] = .32 * sway[k] + h * liftClock.SineWith(occupied[n].Lift) * (1.6 + Math.Abs(wind)) + .27 * touch[k];
             }
         }
 
         // The renderer can reconstruct all blossom positions from one sample
         // per occupied spring instead of streaming a sprite per blossom.
         public const int NodeCount = Count;
-        public void CopyMotion(float[] target)
+        public int CopyMotion(float[] target)
         {
-            foreach (int k in occupied)
+            // The renderer uses flutter multipliers between -3 and +3.
+            // Bound the displacement while the occupied nodes are in cache.
+            double reach = 0;
+            for (int n = 0; n < occupied.Length; n++)
             {
+                int k = occupied[n].Node;
                 target[k * 4] = (float)flex[k];
                 target[k * 4 + 1] = (float)(speed[k] * .065);
                 target[k * 4 + 2] = (float)lift[k];
+                double extent = Math.Abs(flex[k]) + Math.Abs(speed[k]) * (.065 * 3);
+                if (extent > reach) reach = extent;
             }
+            return (int)reach + 1;
         }
 
         public void Position(int index, out double x, out double y)

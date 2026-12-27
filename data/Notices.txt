@@ -1,4 +1,10 @@
-Third-party data in Sakura Studio
+Third-party data in Sakura
+
+Bright Star Catalogue, 5th Revised Edition, Hoffleit & Warren (1991).
+320 entries with Vmag below 3.6, retrieved through VizieR, CDS, Strasbourg.
+https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50
+Sakura converts J2000 positions to degrees, rounds positions and visual
+magnitudes to hundredths and projects them onto the illustrated sky.
 
 City names, administrative areas and coordinates adapted from GeoNames
 https://www.geonames.org/  |  https://download.geonames.org/export/dump/

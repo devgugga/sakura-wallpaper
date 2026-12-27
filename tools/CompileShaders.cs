@@ -57,7 +57,7 @@ internal static class CompileShaders
                     string constants = "#define DENSITY " + density + "\n#define SCALE " + scale + "\n#define SHORE " + World.Shore +
                         "\n#define GROUND " + World.Ground + "\n";
                     byte[] source = Encoding.UTF8.GetBytes(constants + program);
-                    foreach (var entry in new[] { "SpriteVS", "CanopyVS", "SpritePS", "ScreenVS", "BackgroundPS", "FlashPS", "ShorePS", "LakePS" })
+                    foreach (var entry in new[] { "AirPS", "SpriteVS", "CanopyVS", "SpritePS", "ScreenVS", "BackgroundPS", "FlashPS", "ReflectionPS", "ShorePS", "LakePS" })
                         shaders.AddResource(entry + scale + (density == 2 ? "Wide" : ""), Compile(source, entry));
                 }
             }

@@ -13,6 +13,10 @@ namespace Sakura.Rendering
             world.Weather.Target = Options.Forecast;
             world.Weather.Reduced = Options.Reduced;
             world.Life.Night = painter.Night;
+            world.Air.Stretch = stretch;
+            world.Air.Migration = Clamp(seasons.Spring + seasons.Autumn);
+            world.Air.Altitude = painter.Altitude;
+            world.Air.Dawn = painter.Dawn * (.15 + .52 * seasons.Winter + .29 * seasons.Autumn);
             world.Life.Configure(seasons.Spring, seasons.Summer, seasons.Autumn, seasons.Winter,
                 stretch, Options.Petals, Options.Touch);
         }

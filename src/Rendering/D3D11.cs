@@ -8,13 +8,13 @@ namespace Sakura.Rendering
     // releases happen on the window thread. Each acquired COM reference is owned once.
     internal sealed class D3D11 : IDisposable
     {
-        internal const int Bgra = 87, R8UInt = 62;
+        internal const int Bgra = 87, R8UInt = 62, UInt2 = 17;
         internal const int Float = 41, Float4 = 2;
         readonly List<IntPtr> owned = new List<IntPtr>();
-        IntPtr device, context, frame, blend;
+        IntPtr device, context, blend;
         Display[] displays;
         int width, height;
-        public IntPtr Output { get; private set; }
+        int slices;
 
         [StructLayout(LayoutKind.Sequential)]
         struct SwapDesc
@@ -49,7 +49,7 @@ namespace Sakura.Rendering
         delegate int Swap(IntPtr self, int sync, int flags);
         delegate int CreateTexture(IntPtr self, ref TextureDesc desc, IntPtr data, out IntPtr texture);
         delegate int CreateView(IntPtr self, IntPtr texture, IntPtr desc, out IntPtr view);
-        delegate int CreateBlend(IntPtr self, int[] desc, out IntPtr state);
+        delegate int CreateState(IntPtr self, int[] desc, out IntPtr state);
         delegate int CreateShader(IntPtr self, IntPtr bytes, UIntPtr size, IntPtr linkage, out IntPtr shader);
         delegate void SetView(IntPtr self, int count, ref Viewport view);
         delegate void Topology(IntPtr self, int primitive);
@@ -70,7 +70,7 @@ namespace Sakura.Rendering
 
         struct Display
         {
-            public IntPtr Chain, Buffer;
+            public IntPtr Chain, Buffer, Target;
             public Swap Present;
             public Box Source;
         }
@@ -171,18 +171,11 @@ namespace Sakura.Rendering
                 Own(displays[i].Buffer);
                 displays[i].Present = Method<Swap>(chain, 8);
             }
-            // Keep the original direct-to-backbuffer path for one monitor.
-            // Multiple displays share one completed scene, copied on the GPU.
-            if (displays.Length == 1)
-                frame = displays[0].Buffer;
-            else
-            {
-                var target = Describe(width, height, Bgra);
-                target.Bind = 0x20; // D3D11_BIND_RENDER_TARGET
-                Check(Method<CreateTexture>(device, 5)(device, ref target, IntPtr.Zero, out frame));
-                Own(frame);
-            }
-            Output = View(frame, true);
+            // Span renders into disjoint back buffers. Duplicate renders once
+            // into the first buffer and copies it before the first Present.
+            slices = edges == null ? 1 : displays.Length;
+            for (int i = 0; i < slices; i++)
+                displays[i].Target = View(displays[i].Buffer, true);
             setView = Method<SetView>(context, 44);
             setTarget = Method<SetTarget>(context, 33);
             setBlend = Method<SetBlend>(context, 35);
@@ -196,15 +189,22 @@ namespace Sakura.Rendering
             map = Method<Map>(context, 14);
             unmap = Method<Unmap>(context, 15);
             copy = Method<Copy>(context, 47);
-            Method<Topology>(context, 24)(context, 4); // Triangle list
+            Method<Topology>(context, 24)(context, 5); // Triangle strip, four vertices per quad
 
             // D3D11_BLEND_DESC has two BOOLs followed by eight 32-byte target descriptors.
             // RGB = source + destination * (1 - source alpha). Preserve destination alpha.
             int[] factors = new int[2 + 8 * 8];
             int[] first = { 1, 2, 6, 1, 1, 2, 1, 15 };
             first.CopyTo(factors, 2);
-            Check(Method<CreateBlend>(device, 20)(device, factors, out blend));
+            Check(Method<CreateState>(device, 20)(device, factors, out blend));
             Own(blend);
+            // D3D11_SAMPLER_DESC, linear min/mag filtering with clamped
+            // coordinates on a single mip level. PSSetSamplers owns slot s0.
+            IntPtr sampler;
+            int[] filter = { 0x14, 3, 3, 3, 0, 1, 1, 0, 0, 0, 0, 0, 0 };
+            Check(Method<CreateState>(device, 23)(device, filter, out sampler));
+            Own(sampler);
+            Method<Bind>(context, 10)(context, 0, 1, ref sampler);
         }
 
         public IntPtr Shader(byte[] code, bool vertex)
@@ -247,13 +247,19 @@ namespace Sakura.Rendering
                 desc.Usage = 2;
                 desc.Access = 0x10000;
             }
-            int pitch = w * (format == Float4 ? 16 : format == R8UInt ? 1 : 4);
+            int pitch = w * (format == Float4 ? 16 : format == UInt2 ? 8 : format == R8UInt ? 1 : 4);
             var image = new Image { Width = w, Pitch = pitch, Bytes = pitch * h };
             Check(Method<CreateTexture>(device, 5)(device, ref desc, IntPtr.Zero, out image.Texture));
             Own(image.Texture);
             image.Resource = View(image.Texture, false);
             if (target) image.Target = View(image.Texture, true);
             return image;
+        }
+
+        public void ReleaseSnapshot(Image image)
+        {
+            if (owned.Remove(image.Resource)) Marshal.Release(image.Resource);
+            if (owned.Remove(image.Texture)) Marshal.Release(image.Texture);
         }
 
         public void Stream(Image dest, float[] data, int count)
@@ -319,14 +325,23 @@ namespace Sakura.Rendering
             copyRegion(context, dest.Texture, 0, 0, first, 0, stagingBand, 0, ref box);
         }
 
-        public void CopyImage(Image dest, Image source)
+        public void Restore(Image dest, Image source, int left, int right)
         {
-            copy(context, dest.Texture, source.Texture);
+            left = Math.Max(0, left);
+            right = Math.Min(width, right);
+            if (left >= right) return;
+            if (left == 0 && right == width)
+                copy(context, dest.Texture, source.Texture);
+            else
+            {
+                var box = new Box { Left = left, Right = right, Bottom = dest.Bytes / dest.Pitch, Back = 1 };
+                copyRegion(context, dest.Texture, 0, left, 0, 0, source.Texture, 0, ref box);
+            }
         }
 
-        public void Target(IntPtr output, int rows, int first = 0)
+        public void Target(IntPtr output, int rows, int first = 0, int left = 0)
         {
-            var viewport = new Viewport { Y = first, Width = width, Height = rows, MaxDepth = 1 };
+            var viewport = new Viewport { X = -left, Y = first, Width = width, Height = rows, MaxDepth = 1 };
             setView(context, 1, ref viewport);
             setTarget(context, 1, ref output, IntPtr.Zero);
         }
@@ -337,23 +352,54 @@ namespace Sakura.Rendering
             (vertex ? vsTexture : psTexture)(context, slot, 1, ref handle);
         }
 
-        public void Draw(IntPtr vertex, IntPtr pixel, int count, bool sprites)
+        void BindShaders(IntPtr vertex, IntPtr pixel, bool sprites)
         {
             setBlend(context, sprites ? blend : IntPtr.Zero, IntPtr.Zero, uint.MaxValue);
             vs(context, vertex, IntPtr.Zero, 0);
             ps(context, pixel, IntPtr.Zero, 0);
-            draw(context, sprites ? 6 : 3, count, 0, 0);
         }
 
-        void CopyDisplay(int index)
+        public void Draw(IntPtr vertex, IntPtr pixel, int count, bool sprites)
         {
-            if (displays.Length == 1) return;
-            copyRegion(context, displays[index].Buffer, 0, 0, 0, 0, frame, 0, ref displays[index].Source);
+            BindShaders(vertex, pixel, sprites);
+            draw(context, sprites ? 4 : 3, count, 0, 0);
+        }
+
+        int currentSlice;
+        public void FirstOutput()
+        {
+            currentSlice = 0;
+            Target(displays[0].Target, height);
+        }
+
+        // The viewport keeps the original panorama size. The back buffer
+        // clips the draw to this display, including strokes across the seam.
+        public void DrawOutputs(IntPtr vertex, IntPtr pixel, int count, bool sprites)
+        {
+            // Start each batch on the output still bound by the last one.
+            // Traversal order changes, draw order within each slice does not.
+            BindShaders(vertex, pixel, sprites);
+            int step = currentSlice == 0 ? 1 : -1;
+            for (int i = 0; i < slices; i++)
+            {
+                if (i != 0)
+                {
+                    currentSlice += step;
+                    Target(displays[currentSlice].Target, height, 0, displays[currentSlice].Source.Left);
+                }
+                draw(context, sprites ? 4 : 3, count, 0, 0);
+            }
+        }
+
+        void Duplicate(int index)
+        {
+            if (index > 0 && slices == 1)
+                copy(context, displays[index].Buffer, displays[0].Buffer);
         }
 
         public bool Present()
         {
-            for (int i = 0; i < displays.Length; i++) CopyDisplay(i);
+            for (int i = 1; i < displays.Length; i++) Duplicate(i);
             bool visible = false;
             for (int i = 0; i < displays.Length; i++)
             {
@@ -378,13 +424,22 @@ namespace Sakura.Rendering
         // Explicit validation only. Live frames never make a round trip to system RAM.
         public int[] ReadBack()
         {
-            return ReadSurface(frame, width);
+            if (slices == 1) return ReadDisplay(0);
+            var result = new int[width * height];
+            for (int i = 0; i < slices; i++)
+            {
+                var data = ReadDisplay(i);
+                int start = displays[i].Source.Left, columns = displays[i].Source.Right - start;
+                for (int y = 0; y < height; y++)
+                    Array.Copy(data, y * columns, result, y * width + start, columns);
+            }
+            return result;
         }
 
         public int[] ReadDisplay(int index)
         {
             if ((uint)index >= displays.Length) throw new ArgumentOutOfRangeException("index");
-            CopyDisplay(index);
+            Duplicate(index);
             var display = displays[index];
             return ReadSurface(display.Buffer, display.Source.Right - display.Source.Left);
         }

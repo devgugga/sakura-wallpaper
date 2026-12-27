@@ -8,11 +8,15 @@ namespace Sakura.Rendering
     internal sealed class SkyPainter
     {
         const int Step = 8, Columns = World.Width / Step + 1, Rows = World.Shore / Step + 2;
-        readonly Landscape art;
+        internal readonly Landscape art;
         readonly int[] field = new int[Columns * Rows];
         readonly double[] vapor = new double[Rows * Columns];
         readonly int[] blendRow = new int[Columns];
         readonly int scale, width, density;
+        // Most eight-unit spans see one ridge layer (or only sky). Classify
+        // them once from the sampled columns, retaining pixel tests at edges.
+        readonly short[] firstRidge = new short[4 * Columns], lastRidge = new short[4 * Columns];
+        readonly short[] covered = new short[Columns];
         readonly byte[] canopy = new byte[Columns * Rows];
         readonly Seasons seasons;
         public int LightX, WaterColor, Glint;
@@ -20,7 +24,8 @@ namespace Sakura.Rendering
         // Compensate the sky disks for the final horizontal expansion.
         readonly double Stretch;
         int top, middle, bottom, light, haze;
-        double sunY, sunX, warm, day, morning, moon;
+        internal double sunY, sunX, Altitude, Dawn;
+        double warm, day, morning, moon;
         const int MoonX = 771, MoonY = 335;
         const string Alphabet = ".:-~+i=x*%#@8Aa/{}01&";
         public bool OnMoon(int x,int y){
@@ -36,6 +41,25 @@ namespace Sakura.Rendering
             scale = art.Scale;
             width = art.Width;
             density = art.Density;
+            int span = Step * density;
+            for (int cell = 0; cell < Columns - 1; cell++)
+            {
+                covered[cell] = World.Shore;
+                for (int layer = 0; layer < 4; layer++)
+                {
+                    int start = layer * art.Columns + cell * span;
+                    short low = art.Ridges[start], high = low;
+                    for (int i = scale; i < span; i += scale)
+                    {
+                        short y = art.Ridges[start + i];
+                        if (y < low) low = y;
+                        if (y > high) high = y;
+                    }
+                    firstRidge[layer * Columns + cell] = low;
+                    lastRidge[layer * Columns + cell] = high;
+                    if (high < covered[cell]) covered[cell] = high;
+                }
+            }
             // Build one low-resolution light mask in projected canopy space.
             // Horizontal distance is measured after final display scaling.
             foreach (var point in art.Anchors)
@@ -74,7 +98,7 @@ namespace Sakura.Rendering
             return ((n >> 22) ^ n) / 4294967296.0;
         }
 
-        static double Noise(double x, double y)
+        internal static double Noise(double x, double y)
         {
             int i = (int)x + 619 * (int)y;
             double u = Smooth(0, 1, x - (int)x), v = Smooth(0, 1, y - (int)y);
@@ -86,7 +110,7 @@ namespace Sakura.Rendering
             return Lerp(a, b, Math.Min(256, Math.Max(0, (int)(256 * f))));
         }
 
-        static int Lerp(int a, int b, int f)
+        internal static int Lerp(int a, int b, int f)
         {
             int rb = unchecked((a & 0xff00ff) * (256 - f) + (b & 0xff00ff) * f);
             return (rb >> 8 & 0xff00ff) | (((a & 0xff00) * (256 - f) + (b & 0xff00) * f) >> 8 & 0xff00);
@@ -99,6 +123,8 @@ namespace Sakura.Rendering
             day = Smooth(3, 27, h);
             warm = Smooth(-10, 1, h) * (1 - Smooth(3, 23, h));
             morning = 1 - Smooth(-22, 22, sky.HourAngle);
+            Altitude = sky.Altitude;
+            Dawn = morning * Smooth(-9, 0, h) * (1 - Smooth(2, 18, h));
             moon = sky.Illuminated;
             // Keep both crossings framed by the two ridges.
             sunX = 832 + Math.Sin(sky.HourAngle * Math.PI / 180) * 111;
@@ -207,6 +233,7 @@ namespace Sakura.Rendering
                     blendRow[c] = Lerp(field[k + c], field[k + c + Columns], f);
                 for (int c = 0; c < Columns - 1; c++)
                 {
+                    if (y >= covered[c]) { line += span; continue; }
                     int left = blendRow[c], right = blendRow[c + 1];
                     for (int a = 0; a < span; a++)
                         target[line++] = Lerp(left, right, a * increment);
@@ -266,12 +293,12 @@ namespace Sakura.Rendering
                 {
                     int x = (int)(art.Columns * Hash(n * 21)), y = (int)(850 * Hash(n * 13 + 1));
                     if (y / scale + 12 < firstRow || y / scale - 12 >= endRow) continue;
-                    double s = Hash(n * 15 + 3), b = Night * (1 - Cloud) * (.13 + .73 * s * s) * Smooth(0, 530, x);
+                    double s = Hash(n * 15 + 3), b = Night * (1 - Cloud) * (.09 + .46 * s * s) * Smooth(0, 530, x);
                     int k = (y / scale - firstRow) * width + x / scale;
                     int ink = n % 8 == 0 ? 0xffcebe : 0xc0eaff;
                     if ((uint)k < (uint)target.Length)
                         target[k] = Rgb.Add(target[k], Rgb.Color(ink, b));
-                    if (s > .87)
+                    if (s > .96)
                         Mark(target, x, y, '+', ink, b * .67);
                 }
             }
@@ -399,10 +426,24 @@ namespace Sakura.Rendering
                 for (int cell = 0; cell < Columns - 1; cell++)
                 {
                     double amount = valley[cell] * elevation;
+                    int front = 3;
+                    while (front >= 0 && y < firstRidge[front * Columns + cell]) front--;
+                    if (front < 0 && original == null) continue;
+                    if (front >= 0 && y >= lastRidge[front * Columns + cell])
+                    {
+                        int flat = Rgb.Color(haze, (1 - front * .28) * amount);
+                        int start = cell * span;
+                        if (original == null)
+                            for (int i = start; i < start + span; i++) target[line+i] = flat;
+                        else
+                            for (int i = start; i < start + span; i++)
+                                target[line+i] = Rgb.Add(flat, original[src+i]);
+                        continue;
+                    }
                     int last = -2, tint = 0;
                     for (int i = cell * span; i < (cell + 1) * span; i++)
                     {
-                        int layer = 3;
+                        int layer = front;
                         while (layer >= 0 && y < art.Ridges[layer * art.Columns + i * scale]) layer--;
                         if (layer != last)
                         {

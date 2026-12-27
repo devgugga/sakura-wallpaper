@@ -7,19 +7,25 @@ namespace Sakura.Rendering
     public sealed class GpuRenderer : SceneRenderer, IDisposable
     {
         readonly D3D11 gpu = new D3D11();
-        readonly D3D11.Image terrain, background, scene, strip, waves, rows, atlas, sprites, canopy, motion;
+        readonly D3D11.Image terrain, background, scene, strip, reflection, waves, rows, atlas, sprites, canopy, motion;
         readonly float[] offsets = new float[Canopy.NodeCount * 4];
+        readonly IntPtr airPS;
+        bool airActive;
+        D3D11.Image sunField, fogField;
         int blossomCount;
         bool canopyDirty;
-        readonly IntPtr canopyVS, spriteVS, spritePS, screenVS, backgroundPS, flashPS, shorePS, lakePS;
-        readonly float[] scanlines = new float[(World.Height - Shore) * 8 + 8];
+        readonly IntPtr canopyVS, spriteVS, spritePS, screenVS, backgroundPS, flashPS, reflectionPS, shorePS, lakePS;
+        readonly float[] scanlines = new float[(World.Height - Shore) * 8 + 12];
         readonly float[] instances;
         const int BandRows = 32;
         readonly int[] slots = new int[128 * 16];
         int radius;
+        const int WavePitch = 512;
         readonly int[] band;
         readonly System.Collections.BitArray land;
         int count;
+        bool foreground;
+        int canopyLeft, canopyRight, dirtyLeft, dirtyRight;
 
         public GpuRenderer(Landscape landscape, int seed, IntPtr window)
             : this(landscape, seed, new[] { window }, null) {}
@@ -50,12 +56,14 @@ namespace Sakura.Rendering
                 var shaders = new ResourceManager("Scene", typeof(GpuRenderer).Assembly);
                 try
                 {
+                    airPS = gpu.Shader((byte[])shaders.GetObject("AirPS" + variant), false);
                     canopyVS = gpu.Shader((byte[])shaders.GetObject("CanopyVS" + variant), true);
                     spriteVS = gpu.Shader((byte[])shaders.GetObject("SpriteVS" + variant), true);
                     spritePS = gpu.Shader((byte[])shaders.GetObject("SpritePS" + variant), false);
                     screenVS = gpu.Shader((byte[])shaders.GetObject("ScreenVS" + variant), true);
                     backgroundPS = gpu.Shader((byte[])shaders.GetObject("BackgroundPS" + variant), false);
                     flashPS = gpu.Shader((byte[])shaders.GetObject("FlashPS" + variant), false);
+                    reflectionPS = gpu.Shader((byte[])shaders.GetObject("ReflectionPS" + variant), false);
                     shorePS = gpu.Shader((byte[])shaders.GetObject("ShorePS" + variant), false);
                     lakePS = gpu.Shader((byte[])shaders.GetObject("LakePS" + variant), false);
                 }
@@ -64,13 +72,16 @@ namespace Sakura.Rendering
                 background = gpu.Texture(width, Ground / scale, D3D11.Bgra, true);
                 scene = gpu.Texture(width, Ground / scale, D3D11.Bgra, true);
                 strip = gpu.Texture(width, Ground / scale - Shore / scale, D3D11.Bgra, true);
-                waves = gpu.Texture(stride, Surface.Rows, D3D11.Float, dynamic: true);
+                reflection = gpu.Texture(World.Width / 8, ReflectionRows, D3D11.UInt2, true);
+                waves = gpu.Texture(WavePitch, (stride * Surface.Rows + WavePitch - 1) / WavePitch,
+                    D3D11.Float, dynamic: true);
                 // A single row avoids padding each pair of scanline texels to the GPU row pitch.
-                rows = gpu.Texture(2 * (World.Height - Shore) + 2, 1, D3D11.Float4, dynamic: true);
+                rows = gpu.Texture(2 * (World.Height - Shore) + 3, 1, D3D11.Float4, dynamic: true);
                 band = new int[width * BandRows];
                 land = new System.Collections.BitArray((Ground / scale - Shore / scale) * width);
                 landscape.ReadTerrain(band, UploadTerrain);
                 atlas = UploadGlyphs();
+                gpu.Resource(1, atlas);
                 SetTime(DateTime.UtcNow);
 
                 // One batch holds either stars + canopy or petals + fireflies.
@@ -117,6 +128,9 @@ namespace Sakura.Rendering
         // refreshed this frame. Explicit user changes still paint immediately.
         void PaintBands(int budget)
         {
+            // Repainting borrows scene as staging space, invalidating its cache.
+            dirtyLeft = 0;
+            dirtyRight = width;
             int first = nextRow;
             int end = Math.Min(Ground / scale, first + budget);
             while (nextRow < end)
@@ -132,7 +146,7 @@ namespace Sakura.Rendering
             gpu.Draw(screenVS, backgroundPS, 1, false);
             gpu.Resource(2, null);
             gpu.Resource(3, null);
-            gpu.Target(gpu.Output, heightPixels);
+            gpu.FirstOutput();
         }
 
         // Store only rotations present on this tree. Derive the tile size from
@@ -140,6 +154,7 @@ namespace Sakura.Rendering
         System.Collections.Generic.IEnumerable<Landscape.Stamp> AtlasStamps()
         {
             foreach (var stamp in flowers) yield return stamp;
+            foreach (var stamp in feathers) yield return stamp;
             foreach (var stamp in symbols)
                 if (stamp.Dots != null) yield return stamp;
         }
@@ -155,12 +170,17 @@ namespace Sakura.Rendering
             foreach (var stamp in AtlasStamps())
             {
                 if (slots[stamp.Slot] != 0) continue;
-                slots[stamp.Slot] = ++used;
+                // Pack the non-transparent half-extents with the slot in one
+                // exactly representable float. Atlas addressing keeps its full pitch.
+                int halfX = 0, halfY = 0;
                 foreach (var p in stamp.Dots)
                 {
                     int y = (int)Math.Round(p.Offset / (double)width);
-                    radius = Math.Max(radius, Math.Max(Math.Abs(y), Math.Abs(p.Offset - y * width)));
+                    halfX = Math.Max(halfX, Math.Abs(p.Offset - y * width));
+                    halfY = Math.Max(halfY, Math.Abs(y));
                 }
+                radius = Math.Max(radius, Math.Max(halfX, halfY));
+                slots[stamp.Slot] = 1 + (used++ | halfX << 11 | halfY << 15);
             }
             int side = radius * 2 + 1;
             int pitch = 64 * side, height = Math.Max(1, (used + 63) / 64) * side;
@@ -169,7 +189,7 @@ namespace Sakura.Rendering
             var seen = new bool[used];
             foreach (var stamp in AtlasStamps())
             {
-                int slot = slots[stamp.Slot] - 1;
+                int slot = (slots[stamp.Slot] - 1) & 2047;
                 if (seen[slot]) continue;
                 seen[slot] = true;
                 int origin = (slot / 64 * side + radius) * pitch + slot % 64 * side + radius;
@@ -223,23 +243,50 @@ namespace Sakura.Rendering
             instances[i + 3] = (float)(pale ? -thick : thick);
         }
 
+        internal override void DrawAir(int[] field, bool upload, int top, int offset, int gain, int tint)
+        {
+            bool mist = top != 0;
+            if (mist && fogField == null) fogField = gpu.Texture(Pitch, LakeRows);
+            if (!mist && sunField == null) sunField = gpu.Texture(Pitch, SunRows);
+            var image = mist ? fogField : sunField;
+            if (upload) gpu.Upload(image, field);
+            int start = scanlines.Length - 4 + (mist ? 2 : 0);
+            scanlines[start] = tint;
+            scanlines[start + 1] = mist ? offset : gain;
+            airActive = true;
+        }
+
         void Flush()
         {
             if (count == 0) return;
             gpu.Stream(sprites, instances, count * 8);
             gpu.Resource(0, sprites, true);
-            gpu.Resource(1, atlas);
-            gpu.Draw(spriteVS, spritePS, count, true);
+            if (foreground) gpu.DrawOutputs(spriteVS, spritePS, count, true);
+            else
+            {
+                // Stars, buds and banked leaves can reach beyond the canopy.
+                // Include their actual screen bounds before reusing the batch.
+                for (int i = 0; i < count * 8; i += 8)
+                {
+                    int x = (int)instances[i];
+                    int r = instances[i + 3] < 0 && instances[i + 6] != 0
+                        ? -(int)instances[i + 3] : (int)instances[i + 4];
+                    if (x - r < dirtyLeft) dirtyLeft = x - r;
+                    if (x + r >= dirtyRight) dirtyRight = x + r + 1;
+                }
+                gpu.Draw(spriteVS, spritePS, count, true);
+            }
             gpu.Resource(0, null, true);
             count = 0;
         }
 
         void PrepareLake(World state)
         {
+            SetLakeClock(state.Time);
             for (int j = 0; j < World.Height - Shore; j += (j < Ground - Shore ? scale : 2))
             {
                 int dx, ySky, yTree, level, shine;
-                ReflectionRow(j, state.Time, out dx, out ySky, out yTree, out level, out shine);
+                ReflectionRow(j, out dx, out ySky, out yTree, out level, out shine);
                 int i = j * 8;
                 scanlines[i] = dx;
                 scanlines[i + 1] = ySky;
@@ -252,10 +299,14 @@ namespace Sakura.Rendering
             }
 
             // Share the palette and lightning parameters across all passes.
-            int palette=scanlines.Length-8;
+            int palette=scanlines.Length-12;
+            airActive = false;
+            Array.Clear(scanlines, palette + 8, 4);
+            AtmosphereLayers(state);
             scanlines[palette+4]=flash;
             scanlines[palette+5]=strike;
             scanlines[palette+6]=(float)stretch;
+            scanlines[palette+7]=cloudBlend;
             scanlines[palette]=seasons.Edge;
             scanlines[palette+1]=seasons.Pale;
             scanlines[palette+2]=seasons.Petal;
@@ -265,16 +316,30 @@ namespace Sakura.Rendering
             gpu.Resource(5, rows);
         }
 
+        // Scanlines below the island come in pairs even on the detailed grid.
+        int ReflectionRows { get { return Ground / scale - Shore / scale + (World.Height - Ground) / 2; } }
+
         void Lake()
         {
+            gpu.Target(reflection.Target, ReflectionRows);
+            gpu.Resource(4, waves);
+            gpu.Draw(screenVS, reflectionPS, 1, false);
             gpu.Target(strip.Target, Ground / scale - Shore / scale);
             gpu.Resource(2, scene);
             gpu.Resource(3, background);
-            gpu.Resource(4, waves);
+            gpu.Resource(9, reflection);
             gpu.Draw(screenVS, shorePS, 1, false);
-            gpu.Target(gpu.Output, heightPixels);
+            gpu.FirstOutput();
             gpu.Resource(6, strip);
-            gpu.Draw(screenVS, lakePS, 1, false);
+            if (airActive)
+            {
+                gpu.Resource(3, sunField);
+                gpu.Resource(8, fogField);
+                gpu.DrawOutputs(screenVS, airPS, 1, false);
+                gpu.Resource(8, null);
+            }
+            else gpu.DrawOutputs(screenVS, lakePS, 1, false);
+            gpu.Resource(9, null);
             gpu.Resource(6, null);
             gpu.Resource(2, null);
             gpu.Resource(3, null);
@@ -283,11 +348,15 @@ namespace Sakura.Rendering
         void CacheBlossoms(Canopy tree)
         {
             count = 0;
+            canopyLeft = World.Width;
+            canopyRight = 0;
             for (int n = 0; n < flowers.Length; n++)
             {
                 int ink = seasons.Ink[n];
                 if (ink == 0) continue;
                 var b = tree.Flowers[n];
+                canopyLeft = Math.Min(canopyLeft, (int)b.X);
+                canopyRight = Math.Max(canopyRight, (int)b.X + 1);
                 int i = Sprite(0, 0, ink, slots[flowers[n].Slot] - 1);
                 instances[i-4] = b.X;
                 instances[i-3] = b.Y;
@@ -301,30 +370,56 @@ namespace Sakura.Rendering
             canopyDirty = false;
         }
 
+        D3D11.Image oldSky;
+        int cloudBlend;
+        internal override void RememberSky()
+        {
+            if (oldSky == null) oldSky = gpu.Texture(width, Ground / scale);
+            gpu.Restore(oldSky, background, 0, width);
+        }
+
         public override void Draw(World state)
         {
             if (nextRow < Ground / scale) PaintBands(BandRows);
             if (canopyDirty) CacheBlossoms(state.Tree);
             PrepareFlash(state);
+            cloudBlend = CloudBlend(state);
+            if (oldSky != null && cloudBlend == 0)
+            {
+                gpu.ReleaseSnapshot(oldSky);
+                oldSky = null;
+            }
             PrepareLake(state);
-            if (flash == 0) gpu.CopyImage(scene, background);
+            // Restore only the columns changed by the previous frame. The
+            // lake, rain and flying petals are drawn on separate surfaces.
+            if (flash == 0 && cloudBlend == 0)
+            {
+                gpu.Restore(scene, background, dirtyLeft, dirtyRight);
+                dirtyLeft = width;
+                dirtyRight = 0;
+            }
             else
             {
+                dirtyLeft = 0;
+                dirtyRight = width;
                 gpu.Target(scene.Target, Ground / scale);
                 gpu.Resource(2, background);
+                if (cloudBlend != 0) gpu.Resource(3, oldSky);
                 gpu.Draw(screenVS, flashPS, 1, false);
+                if (cloudBlend != 0) gpu.Resource(3, null);
                 gpu.Resource(2, null);
             }
             gpu.Target(scene.Target, heightPixels);
             if (Options.Stars && painter.Night > .01) Stars(state.Time);
             StormLight(state);
             Flush();
-            state.Tree.CopyMotion(offsets);
+            int reach = state.Tree.CopyMotion(offsets);
+            dirtyLeft = Math.Min(dirtyLeft, (canopyLeft - reach) * density / scale - radius - 1);
+            dirtyRight = Math.Max(dirtyRight, (canopyRight + reach) * density / scale + radius + 1);
             gpu.Stream(motion, offsets, offsets.Length);
             gpu.Resource(0, canopy, true);
             gpu.Resource(7, motion, true);
             gpu.Resource(5, rows, true);
-            gpu.Resource(1, atlas);
             gpu.Draw(canopyVS, spritePS, blossomCount, true);
             gpu.Resource(5, null, true);
             gpu.Resource(7, null, true);
@@ -332,8 +427,10 @@ namespace Sakura.Rendering
             Branches(state);
             Flush();
             Lake();
+            foreground = true;
             Petals(state);
             Flush();
+            foreground = false;
         }
 
         public bool Present() { return gpu.Present(); }

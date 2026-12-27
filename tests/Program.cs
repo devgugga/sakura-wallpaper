@@ -48,6 +48,27 @@ namespace Sakura.Tests
             }
         }
 
+        // Use the original direct sine as an independent reference. The CPU and
+        // GPU renderers share the same phase calculation, so comparing them
+        // alone cannot detect a phase error after a long session.
+        static void PhaseParity()
+        {
+            foreach (double t in new[] { 0, World.StepSeconds, 3600.25, 86400, 604800.5 })
+            {
+                var gust = new WavePhase(1.23 * t * 1.78);
+                var drift = new WavePhase(-1.4 * t);
+                for (int j = 0; j < World.Height - World.Shore; j++)
+                {
+                    double phase = .27 * (j % 43) - .11 * (j % 33);
+                    double expected = Math.Sin((1.23 * t + phase) * 1.78 + .23 * (j % 33));
+                    double actual = gust.SineWith(new WavePhase(phase * 1.78 + .23 * (j % 33)));
+                    Require(Math.Abs(expected - actual) < 1e-9, "Wind phase drifted.");
+                    double wave = drift.SineWith(new WavePhase(.11 * j));
+                    Require(Math.Abs(Math.Sin(.11 * j - 1.4 * t) - wave) < 1e-9, "Lake phase drifted.");
+                }
+            }
+        }
+
         static void SurfaceEdges()
         {
             var water = new Surface();
@@ -346,6 +367,61 @@ namespace Sakura.Tests
             Console.WriteLine("Heron, rainfall, shelter, lightning and runoff passed.");
         }
 
+        static void AtmosphereCycle(Landscape art)
+        {
+            var world = new World(art.Anchors, Seed);
+            var a = world.Air;
+            a.Altitude = 19;
+            a.Migration = 1;
+            for (int i = 0; i < 30; i++) world.Step();
+            Require(a.Mist == 0 && a.Shafts == 0 && a.Bow == 0, "Dry air produced rain effects.");
+            var tour = new Preferences();
+            StormTour.Start(tour, world);
+            Require(tour.Fps == 30 && tour.Weather == WeatherMode.Storm && tour.Season == Season.Spring,
+                "Storm preview settings.");
+            for (int i = 0; i < 160; i++) world.Step();
+            Require(a.Moisture > .95 && a.Shafts == 0 && a.Count == 0, "Storm shelter.");
+            world.Weather.Target = new Conditions();
+            for (int i = 0; i < 250; i++) world.Step();
+            Require(a.Mist > .1 && a.Shafts > .75 && a.Bow > .6 && a.Count == 9, "Missing clearing.");
+            // Look for both shallow glides and independent downstrokes
+            // while a single flight passes the camera.
+            bool gliding = false, flapping = false;
+            for (int tick = 0; tick < 110; tick++)
+            {
+                world.Step();
+                foreach (var bird in a.Flock)
+                {
+                    gliding |= bird.Stroke == .24;
+                    flapping |= bird.Stroke < -.5;
+                    Require(bird.Size > .6 && bird.Size <= 1 && Math.Abs(bird.Stroke) <= 1,
+                        "Invalid flock pose.");
+                }
+            }
+            Require(gliding && flapping, "The flock lost its beat and glide cycle.");
+            a.Altitude = 68;
+            for (int i = 0; i < 300; i++) world.Step();
+            Require(a.Bow < .02 && a.Shafts > .5, "Rainbow under a high sun.");
+            a.Altitude = -12;
+            world.Weather.Reduced = true;
+            double drift = a.Drift;
+            for (int i = 0; i < 220; i++) world.Step();
+            Require(a.Shafts < .01 && a.Mist > .05 && a.Count == 0 && drift == a.Drift, "Night mist or motion.");
+            a.Altitude = 50;
+            for (int i = 0; i < 4500; i++) world.Step();
+            Require(a.Moisture < .001 && a.Mist < .01 && a.Shafts < .01, "Reservoir did not dry.");
+            var chart = new StarChart();
+            DateTime utc = new DateTime(2026,10,14,3,0,0,DateTimeKind.Utc);
+            chart.Project(utc,-23.55,-46.63);
+            int x = chart.Visible[0].X;
+            Require(chart.Count > 100 && chart.Count < 220, "Local horizon.");
+            chart.Project(utc.AddHours(1),-23.55,-46.63);
+            Require(chart.Visible[0].X != x, "Sidereal time.");
+            int shifted = chart.Visible[0].X;
+            chart.Project(utc,-23.55,-46.63+15.04107);
+            Require(Math.Abs(shifted-chart.Visible[0].X) <= 1, "Longitude sign.");
+        }
+
         static void WeatherInput()
         {
             const string json=@"{""current"":{""time"":1798375500,""interval"":900,""weather_code"":95,
@@ -509,37 +585,59 @@ namespace Sakura.Tests
             var row = new[] { new DisplayArea(-1920,0,1920,1080), new DisplayArea(0,0,3440,1440) };
             int[] splits = DisplayLayout.Edges(row);
             var span = new Landscape(Path.Combine(DirectoryPath,"Sakura.bin"), art.Scale==2, DisplayLayout.Stretch(row));
-            var world = new World(art.Anchors, Seed);
             foreach (int[] edges in new int[][] { null, splits })
             using (var left = new System.Windows.Forms.Form())
             using (var right = new System.Windows.Forms.Form())
-            using (var gpu = new GpuRenderer(edges==null ? art : span, Seed, new[] { left.Handle, right.Handle }, edges))
+            using (var whole = new System.Windows.Forms.Form())
             {
-                if (edges!=null) world.Replant(span.Anchors);
-                gpu.Options.Weather = WeatherMode.Storm;
-                gpu.Configure(world);
-                for (int i = 0; world.Weather.Flash < .54 && i < 130; i++) world.Step();
-                Require(world.Weather.Flash >= .54, "No flash for display comparison.");
-                gpu.SetTime(new DateTime(2026,12,24,1,28,0,DateTimeKind.Utc),true);
-                gpu.Draw(world);
-                var reference = gpu.ReadBack();
                 var scene = edges == null ? art : span;
-                Require(scene.Density == (edges == null ? 1 : 2) && reference.Length == scene.Width * scene.Height,
-                    "Wrong panoramic sampling density.");
-                for (int i = 0; i < 2; i++)
+                var world = new World(scene.Anchors, Seed);
+                Require(scene.Density == (edges == null ? 1 : 2), "Wrong panoramic sampling density.");
+                using (var gpu = new GpuRenderer(scene, Seed, new[] { left.Handle, right.Handle }, edges))
+                using (var baseline = new GpuRenderer(scene, Seed, whole.Handle))
                 {
-                    var pixels = gpu.ReadDisplay(i);
-                    int offset = edges == null ? 0 : edges[i] * scene.Density / art.Scale;
-                    int width = edges == null ? art.Width : edges[i+1] * scene.Density / art.Scale - offset;
-                    Require(pixels.Length == width * art.Height, "Incorrect output size.");
-                    for (int y=0; y<art.Height; y++)
-                        for (int x=0; x<width; x++)
-                            if (pixels[y*width+x] != reference[y*scene.Width+offset+x])
-                                throw new Exception("Output differs from source frame.");
+                    // Render an independent, unsplit reference. Reading back the
+                    // panorama from the same pair of buffers would hide seam bugs.
+                    var time = new DateTime(2026, 12, 24, 14, 28, 0, DateTimeKind.Utc);
+                    gpu.Options.Weather = baseline.Options.Weather = WeatherMode.Storm;
+                    gpu.SetTime(time, true);
+                    gpu.Configure(world);
+                    for (int i = 0; world.Weather.Flash < .54 && i < 130; i++) world.Step();
+                    Require(world.Weather.Flash >= .54, "No flash for display comparison.");
+                    foreach (int steps in new[] { 0, 45, 4, 72, 240 })
+                    {
+                        if (steps == 72)
+                        {
+                            gpu.Options.Weather = baseline.Options.Weather = WeatherMode.Clear;
+                            time = time.AddHours(-4);
+                            gpu.SetTime(time, true);
+                            gpu.Configure(world);
+                        }
+                        if (steps == 4) world.TouchFlowers(1788, 410, 95, 35);
+                        for (int i = 0; i < steps; i++) world.Step();
+                        if (steps > 0) Require(world.Weather.Flash == 0, "Flash still active.");
+                        // Force a full restore in the reference only. The split
+                        // buffers must clear the flash and then follow the wind.
+                        baseline.SetTime(time, true);
+                        baseline.Draw(world);
+                        gpu.Draw(world);
+                        var reference = baseline.ReadBack();
+                        for (int i = 0; i < 2; i++)
+                        {
+                            var pixels = gpu.ReadDisplay(i);
+                            int offset = edges == null ? 0 : edges[i] * scene.Density / art.Scale;
+                            int width = edges == null ? art.Width : (edges[i+1] - edges[i]) * scene.Density / art.Scale;
+                            Require(pixels.Length == width * art.Height, "Incorrect output size.");
+                            for (int y = 0; y < art.Height; y++)
+                                for (int x = 0; x < width; x++)
+                                    if (pixels[y*width+x] != reference[y*scene.Width+offset+x])
+                                        throw new Exception("Output differs from full redraw at " + (x + offset) + ", " + y);
+                        }
+                        gpu.Present();
+                    }
                 }
-                gpu.Present();
             }
-            Console.WriteLine("{0}px GPU duplicate and span matched the source pixel for pixel.", art.Width);
+            Console.WriteLine("{0}px GPU duplicate and span matched full redraws through flash and wind.", art.Width);
         }
 
         static void CheckOpenWater(SceneRenderer scene)
@@ -575,7 +673,7 @@ namespace Sakura.Tests
                 CheckOpenWater(cpu);
                 CheckOpenWater(gpu);
                 // Low light and the two transitions exercise disk and glyph edges across bands.
-                foreach (double hour in new[] { 1, 7.9, 8.3, 9, 15, 21, 21.85, 22.2 })
+                foreach (double hour in new[] { 1, 7.9, 8.3, 9, 15, 21, 21.85, 22.2, 10.1, 10.2 })
                 {
                     for (int i = 0; i < 370; i++) world.Step();
                     world.TouchFlowers(1830, 410, 100, 40);
@@ -603,6 +701,13 @@ namespace Sakura.Tests
                         cpu.SetTime(next, true);
                         gpu.SetTime(next);
                         for (int i=0; i<36; i++) gpu.Draw(world);
+                    }
+                    // Exercise the first and last packed wave cells, including
+                    // the boundary between individual and paired lake scanlines.
+                    foreach (int y in new[] { World.Shore, World.Ground, World.Height - 1 })
+                    {
+                        world.Lake.Disturb(0, y, 1.5f, true);
+                        world.Lake.Disturb(World.Width - 1, y, 1.5f, true);
                     }
                     cpu.Draw(world);
                     gpu.Draw(world);
@@ -736,6 +841,7 @@ namespace Sakura.Tests
                 Locality();
                 WeatherInput();
                 SurfaceEdges();
+                PhaseParity();
                 WaveParity();
                 foreach (bool eco in new bool[]
                 {
@@ -750,6 +856,7 @@ namespace Sakura.Tests
                     Year(art);
                     EcosystemMemory(art);
                     WeatherCycle(art);
+                    AtmosphereCycle(art);
                     ArrivalHandoff(art);
                     if (Array.IndexOf(args, "--gpu") >= 0)
                     {

@@ -5,26 +5,62 @@ namespace Sakura.Rendering
 {
     public abstract partial class SceneRenderer
     {
-        // A handful of fixed stems, each drawn as a broken stroke. The tip
-        // follows the live wind while the root stays at the edge of the lake.
-        void Banks(double t,double wind)
+        // Season changes set the profile and color of each reed. Only the
+        // bend varies per frame. Keep curvature in double precision so the
+        // pixel rounding matches the original sampled stroke.
+        struct Reed
         {
-            for (int i=1;i<=68;i++)
+            public int Root, Start, End;
+            public double Vigor, Lean;
+        }
+
+        struct Stroke
+        {
+            public double Curve;
+            public SparkStyle Style;
+        }
+
+        readonly Reed[] reeds = new Reed[68];
+        // The tallest possible summer reed is 15 + 126 + 100 pixels.
+        const int MaxStrokes = (15 + 126 + 100) / 3 + 1;
+        readonly Stroke[] strokes = new Stroke[68 * MaxStrokes];
+        double bankPhase = -1;
+
+        void PrepareBanks(double phase)
+        {
+            bankPhase = phase;
+            int next = 0;
+            for (int i = 1; i <= reeds.Length; i++)
             {
-                int side=i%2==0 ? 1 : -1;
-                double u=(i*173%317)/317.0;
-                double distance=(30+358*u)/stretch;
-                int root=side==1 ? (int)distance : World.Width-1-(int)distance;
-                double vigor=(1-u)*(.43+.57*(i*347%109)/109.0);
-                double height=15+vigor*(126+100*seasons.Summer+54*seasons.Autumn-77*seasons.Winter);
-                double bend=Math.Sin(i*2.73)*52+side*24+wind*25+Math.Sin(t*1.32+i*.8)*7;
-                int x=root,y=World.Height-1;
-                for(int j=0;j<=(int)height;j+=3)
+                int side = i % 2 == 0 ? 1 : -1;
+                double u = (i * 173 % 317) / 317.0;
+                int distance = (int)((30 + 358 * u) / stretch);
+                double vigor = (1 - u) * (.43 + .57 * (i * 347 % 109) / 109.0);
+                double height = 15 + vigor * (126 + 100 * seasons.Summer + 54 * seasons.Autumn - 77 * seasons.Winter);
+                int start = next;
+                for (int j = 0; j <= (int)height; j += 3)
                 {
-                    double h=j/height;
-                    x=root+(int)(h*h*bend/stretch);
-                    y=World.Height-2-j;
-                    Spark(x,y,seasons.Grass,(.11+.51*h)*vigor,3);
+                    double h = j / height;
+                    strokes[next++] = new Stroke { Curve = h * h, Style = Glow(seasons.Grass, (.11 + .51 * h) * vigor, 3) };
+                }
+                reeds[i - 1] = new Reed { Start = start, End = next, Vigor = vigor,
+                    Root = side == 1 ? distance : World.Width - 1 - distance, Lean = Math.Sin(i * 2.73) * 52 + side * 24 };
+            }
+        }
+
+        void Banks(double t, double wind)
+        {
+            for (int i = 1; i <= reeds.Length; i++)
+            {
+                Reed reed = reeds[i - 1];
+                double vigor = reed.Vigor;
+                double bend = reed.Lean + wind * 25 + Math.Sin(t * 1.32 + i * .8) * 7;
+                int x = reed.Root, y = World.Height - 1;
+                for (int k = reed.Start; k < reed.End; k++)
+                {
+                    x = reed.Root + (int)(strokes[k].Curve * bend / stretch);
+                    y = World.Height - 2 - 3 * (k - reed.Start);
+                    PlaceSpark(x * density / scale, y / scale, strokes[k].Style);
                 }
                 if (i%3!=0) continue;
                 if (seasons.Spring>.001)

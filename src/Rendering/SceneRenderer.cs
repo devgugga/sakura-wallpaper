@@ -11,6 +11,21 @@ namespace Sakura.Rendering
         internal readonly int scale, width, heightPixels, density;
         internal readonly SkyPainter painter;
         internal readonly Seasons seasons;
+        readonly StarChart chart = new StarChart();
+        // Crossfade just the cached sky when rain clears. Water and living
+        // elements keep moving, with no extra texture in steady weather.
+        double previousCloud;
+        bool drawn;
+        internal abstract void RememberSky();
+        internal int CloudBlend(World state)
+        {
+            drawn = true;
+            if (previousCloud <= painter.Cloud) return 0;
+            double f = Clamp((state.Weather.Cloud - painter.Cloud) / (previousCloud - painter.Cloud));
+            int weight = (int)(256 * f * f * (3 - 2 * f));
+            if (weight == 0 || Options.Reduced) { previousCloud = 0; return 0; }
+            return weight;
+        }
         Season lastSeason;
         WeatherRegion lastRegion;
         long lastSky = long.MinValue, lastPaint;
@@ -32,11 +47,23 @@ namespace Sakura.Rendering
             lastPaint = bucket;
             lastSeason=Options.Season;
             lastRegion = Options.Region;
+            double cloud = Options.Forecast.Cloud;
+            if (painter.Cloud != cloud)
+            {
+                previousCloud = 0;
+                if (drawn && !Options.Reduced && painter.Cloud - cloud > .1)
+                {
+                    previousCloud = painter.Cloud;
+                    RememberSky();
+                }
+            }
             double phase = Seasons.Phase(Options.Calendar(calendar ?? utc), lastSeason);
             if (lastSeason == Season.Auto && Options.Latitude > 0) phase = (phase + 2) % 4;
             seasons.Update(phase);
-            painter.Cloud = Options.Forecast.Cloud;
+            if (phase != bankPhase) PrepareBanks(phase);
+            painter.Cloud = cloud;
             PaintSky(sky, gradual);
+            if (painter.Night > .01) chart.Project(utc, Options.Latitude, Options.Longitude);
         }
 
         readonly Landscape.Dot[][] letters;
@@ -44,7 +71,12 @@ namespace Sakura.Rendering
         readonly short[] ridges;
         internal readonly Landscape.Stamp[] flowers;
         internal readonly int[] slope = new int[1440 - Shore], blend = new int[320];
-        internal readonly double[] rowPhase = new double[1440 - Shore];
+        struct RipplePhase
+        {
+            public WavePhase Chop, Swell, Drift;
+        }
+        readonly RipplePhase[] rowPhase = new RipplePhase[World.Height - Shore];
+        RipplePhase lakeClock;
         internal readonly Random random;
         double meteor = -10, mx, my, nextMeteor;
         internal static double Clamp(double v)
@@ -63,6 +95,8 @@ namespace Sakura.Rendering
             letters = landscape.Letters;
             foreach (char c in "*+.^v/\\|{}()<>~=o:@%#-'x")
                 symbols[c] = new Landscape.Stamp { Slot = c * 16 + 8, Dots = landscape.Character(c) };
+            for (int k = 0; k < feathers.Length; k++)
+                feathers[k] = new Landscape.Stamp { Slot = '-' * 16 + k, Dots = landscape.Character('-', k) };
             stretch = landscape.Stretch;
             ridges = landscape.Ridges;
             width = landscape.Width;
@@ -74,7 +108,11 @@ namespace Sakura.Rendering
             random = new Random(seed);
             for (int j = 0; j < rowPhase.Length; j++)
             {
-                rowPhase[j] = random.NextDouble() * 6.283;
+                rowPhase[j] = new RipplePhase {
+                    Chop = new WavePhase(random.NextDouble() * 6.283),
+                    Swell = new WavePhase(.37 * j),
+                    Drift = new WavePhase(.11 * j)
+                };
                 slope[j] = (int)((random.NextDouble() - .5) * (5 + j * .048));
             }
 
@@ -94,16 +132,35 @@ namespace Sakura.Rendering
         {
             x = x * density / scale;
             y /= scale;
-            radius = Math.Max(1, radius / scale);
-            if (x < radius || x >= width - radius || y < radius || y >= heightPixels - radius || lum < .01)
-                return;
+            if (lum < .01) return;
+            PlaceSpark(x, y, Glow(color, lum, radius));
+        }
+
+        struct SparkStyle
+        {
+            public int Ink, Radius, Extent;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        SparkStyle Glow(int color, double lum, int size)
+        {
+            if (lum < .01) return new SparkStyle();
+            int radius = Math.Max(1, size / scale);
             // At the edge of a faint glow even its brightest channel rounds to zero.
             // Bound the sprite by the last pixel that can contribute to the frame.
             int ink = Rgb.Color(color, lum);
             int peak = Math.Max(ink >> 16, Math.Max((ink >> 8) & 255, ink & 255));
-            if (peak < 2) return;
+            if (peak < 2) return new SparkStyle();
             int extent = radius < 32 ? sparkExtent[radius * 256 + peak] : Extent(radius, peak);
-            DrawSpark(x, y, ink, radius, extent);
+            return new SparkStyle { Ink = ink, Radius = radius, Extent = extent };
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        void PlaceSpark(int x, int y, SparkStyle style)
+        {
+            int r = style.Radius;
+            if (r == 0 || x < r || x >= width - r || y < r || y >= heightPixels - r) return;
+            DrawSpark(x, y, style.Ink, r, style.Extent);
         }
 
         // The glow falloff only depends on radius and the strongest channel.
@@ -135,12 +192,15 @@ namespace Sakura.Rendering
                 nextMeteor = t + 21 + 54 * random.NextDouble();
             }
 
-            for (int i = 1; i <= 247; i++)
+            for (int i = 0; i < chart.Count; i++)
             {
-                int x = 128 + (i * 129703) % 2389, y = 19 + ((i * 2371 + i * i * 91) % 434);
-                if (painter.OnMoon(x, y)) continue;
-                double glimmer = .46 + .4 * Math.Sin(t * (.6 + i % 12 * .094) + i * 1.47);
-                Spark(x, y, 0xadf4ff, glimmer * glimmer * painter.Night * (1 - painter.Cloud), 3 + i % 4);
+                var star = chart.Visible[i];
+                int x = star.X, y = star.Y;
+                if (y >= RidgeHeight(x) || painter.OnMoon(x, y)) continue;
+                double light = star.Power * (.88 + .12 * Math.Sin(t * (.6 + i % 12 * .094) + i * 1.47))
+                    * painter.Night * (1 - painter.Cloud);
+                Spark(x, y, 0xc2ecff, light, 4 + (int)(star.Power * 6));
+                if (star.Power > .6) Glyph(x, y, '+', 0xe0f6ff, light * .76);
             }
 
             double age = t - meteor;
@@ -159,11 +219,19 @@ namespace Sakura.Rendering
         }
 
         // Keep the seeded wave phase and perspective identical across backends.
-        internal void ReflectionRow(int j, double t, out int dx, out int ySky, out int yTree, out int level, out int shine)
+        internal void SetLakeClock(double t)
+        {
+            lakeClock.Chop = new WavePhase(t * .95);
+            lakeClock.Swell = new WavePhase(t * 1.62);
+            lakeClock.Drift = new WavePhase(-t * 1.4);
+        }
+
+        internal void ReflectionRow(int j, out int dx, out int ySky, out int yTree, out int level, out int shine)
         {
             double depth = j / (double)(1440 - Shore);
-            double phase = rowPhase[j];
-            double chop = Math.Sin(phase + t * .95) + .61 * Math.Sin(.37 * j + t * 1.62) + .52 * Math.Sin(.11 * j - t * 1.4);
+            double chop = lakeClock.Chop.SineWith(rowPhase[j].Chop)
+                + .61 * lakeClock.Swell.SineWith(rowPhase[j].Swell)
+                + .52 * lakeClock.Drift.SineWith(rowPhase[j].Drift);
             dx = (int)(chop * (3 + depth * 11)) + slope[j];
             ySky = Math.Max(0, Math.Min(Shore - 1, (int)(Shore - 1 - j * 1.71 + chop * (4 + 14 * depth))));
             yTree = Math.Min(Ground - 1, (int)(Ground - 1 - (j + Shore - Ground) * 2.47 + chop * (5 + 17 * depth)));
@@ -202,6 +270,7 @@ namespace Sakura.Rendering
 
         internal void Petals(World state)
         {
+            SkyLife(state);
             Pond(state);
             Heron(state);
             Rainfall(state);
