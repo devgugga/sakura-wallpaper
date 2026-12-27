@@ -16,7 +16,7 @@ Sakura draws the scene in real time with C# and HLSL. [Look closely at the tree]
 
 **Windows 11 x64** · .NET Framework 4.8 or later · Runs offline
 
-Check [Releases](https://github.com/devgugga/sakura-wallpaper/releases) for `Sakura-Setup.exe`. If the release only lists a portable ZIP, [build this branch](#build-from-source) to get the installer and Sakura Studio.
+[**Download Sakura-Setup.exe**](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Setup.exe) · [Portable ZIP](https://github.com/devgugga/sakura-wallpaper/releases/latest/download/Sakura-Windows-x64.zip) · [Release notes and checksums](https://github.com/devgugga/sakura-wallpaper/releases/latest)
 
 1. Open `Sakura-Setup.exe`. Choose **Ver a transição** to preview the opening, or **Começar** to set up your desktop.
 2. Pick a monitor and a quality mode. Leave **Manter o céu noturno** off to follow the sun. Select **Continuar**.
