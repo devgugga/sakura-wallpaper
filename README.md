@@ -150,22 +150,23 @@ Both modes run the same simulation at 30 steps per second. Studio lets you set a
 | Detailed | 2560 × 1440 | 5120 × 1440 |
 | Eco | 1280 × 720 | 2560 × 720 |
 
-These are internal rendering resolutions. Both modes target your selected frame rate while visible, even when the pointer stops or moves to another display. All outputs share one simulation. Sakura pauses when all active displays are covered. If the GPU device fails, the CPU renderer takes over. Actual frame rates depend on hardware and system load.
+These are internal rendering resolutions. At the same frame rate, Eco shades one quarter as many pixels. Both modes simulate the same number of raindrops, waves and petals, so the CPU savings can be much smaller than the GPU savings. Both modes target your selected frame rate while visible, even when the pointer stops or moves to another display. All outputs share one simulation. Sakura pauses when all active displays are covered. If the GPU device fails, the CPU renderer takes over. Actual frame rates depend on hardware and system load.
 
 <details>
 <summary><strong>Measure performance or troubleshoot the desktop</strong></summary>
 
-One example with **Thunderstorm** running on a 1080p display and a 4K display in Span. Each row covers 60 seconds after warm-up with a 30 FPS target on Windows, eight logical processors and an RTX 3070.
+We compared **Thunderstorm** in Span across a 1080p display and a 4K display at a 30 FPS target on Windows (Core i7-9700, eight logical processors, RTX 3070). Each row combines two 26-second runs after a six-second warm-up. Test builds used the same seed and starting time, ignored pointer input and kept rendering even when covered. The 0.11.0 measurements cover the performance changes before the shoreline fix.
 
-| Version and mode | Submitted FPS | CPU mean / 1 s peak | 3D engine mean | Private working set mean |
-| --- | ---: | ---: | ---: | ---: |
-| 0.9.0 Detailed | 29.86 | 0.79% / 2.16% | 4.73% | 20.55 MiB |
-| 0.10.0 Detailed | 29.58 | 0.71% / 1.55% | 7.39% | 21.49 MiB |
-| 0.10.0 Eco | 29.71 | 0.84% / 1.76% | 2.93% | 20.99 MiB |
+| Version and mode | Submitted FPS | CPU mean / 1 s peak | CPU ms per frame | 3D engine mean | Private working set mean |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.10.0 Detailed | 29.80 | 0.740% / 1.389% | 1.986 | 7.96% | 21.33 MiB |
+| 0.11.0 Detailed | 29.93 | 0.458% / 0.988% | 1.224 | 9.99% | 18.32 MiB |
+| 0.10.0 Eco | 29.58 | 0.646% / 1.365% | 1.747 | 2.90% | 20.21 MiB |
+| 0.11.0 Eco | 29.81 | 0.420% / 0.793% | 1.128 | 4.89% | 17.49 MiB |
 
-The wider Detailed scene draws twice as many columns as the earlier version. Eco reduced GPU use in this sample. CPU usage varied with system load. These process counters exclude the desktop compositor.
+On this machine, mean CPU use fell by 38% in Detailed and 35% in Eco. The busiest GPU 3D engine rose by about two percentage points in each mode. Submitted FPS counts frames sent for presentation. The process counters exclude the desktop compositor.
 
-With the wallpaper visible, run `.\tools\Measure-Wallpaper.ps1 -Seconds 60 -Gpu` from the repository root. It reports the rendering backend, frames submitted, process CPU as a share of the whole machine, the busiest 3D engine for the process when available, and both private and total resident memory. Add `-Csv artifacts/run.csv` to keep the one-second samples.
+With the wallpaper visible, run `.\tools\Measure-Wallpaper.ps1 -Seconds 60 -Gpu` from the repository root. It reports the rendering backend, frames submitted, process CPU as a share of the whole machine, the busiest 3D engine for the process when available, and both private and total resident memory. Compare `CpuMsPerFrame` across runs at the same frame rate. Repeat a run if `StalledSamples` is above zero. Add `-Csv artifacts/run.csv` to keep the one-second samples.
 
 To test CPU rendering directly, run `.\Sakura.exe --preview --cpu` from the application folder. Use `.\Sakura.exe --cpu` for the desktop.
 
