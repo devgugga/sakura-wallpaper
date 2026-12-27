@@ -517,7 +517,11 @@ namespace Sakura.Studio
             Label(Demo ? Ui.Local : Active && !Frozen ? Ui.Active : Ui.Paused,39,318,15,Mist);
             SceneLink("seasons",Ui.Seasons+"  ·  "+Ui.SeasonName((int)Options.Season),Accents[(int)Options.Season],350);
             SceneLink("weather",Ui.Weather+"  ·  "+Ui.WeatherName((int)Options.Weather),SkyColors[(int)Options.Weather],404);
-            Play(35,474);
+            Play(35,456);
+            bool news=Hit("news",Ui.WhatsNew,35,501,270,38);
+            uint accent=news?White:Pink;
+            Art.Petal(g,49,520,news?12:11,news?48:36,.32);
+            Art.Text(g,Ui.WhatsNew,70,519,14,accent,"Segoe UI",true);
             Art.Text(g,Ui.Scene,404,57,33,White,"Georgia",false,false,1,224);
             LanguageButton(642,37);
             if (Installed && !Demo)
@@ -578,6 +582,7 @@ namespace Sakura.Studio
             else if (Page==SeasonsPage) Seasons();
             else if (Page==WeatherPage) Climate();
             else if (Page==CityPage) Cities();
+            else if (Page==NewsPage) News();
             else if (Page==4)
             {
                 Cover();

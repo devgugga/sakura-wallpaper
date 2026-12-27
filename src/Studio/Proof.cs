@@ -78,12 +78,13 @@ namespace Sakura.Studio
                 p.SelectDisplay(DisplayMode.Span,0);
                 p.LayoutControls();
                 Save("ui-displays",900,560,p.Draw);
+                Save("panorama",2048,576,dc=>dc.DrawImage(panorama.Image,new Rect(0,0,2048,576)));
                 p.SelectDisplay(DisplayMode.Single,0);
                 foreach (string tag in Ui.Tags)
                 {
                     Ui.LanguageTag=tag;
                     p.UpdateLabel=Ui.Check;
-                    foreach (int page in new[]{0,1,2,3,PanelView.LanguagesPage,PanelView.DisplaysPage,PanelView.SeasonsPage,PanelView.WeatherPage})
+                    foreach (int page in new[]{0,1,2,3,PanelView.LanguagesPage,PanelView.DisplaysPage,PanelView.SeasonsPage,PanelView.WeatherPage,PanelView.NewsPage})
                     {
                         p.Page=page;
                         p.LayoutControls();

@@ -5,7 +5,7 @@ namespace Sakura.Application
 {
     // The UI and tray have separate processes. Each selects its own catalog
     // when loading preferences. The language tags are stable across releases.
-    public static class Ui
+    public static partial class Ui
     {
         public static readonly string[] Tags = { "en", "pt-BR", "es", "fr", "de", "ja", "zh-Hans" };
         public static readonly string[] Names = { "English", "Português (BR)", "Español", "Français", "Deutsch", "日本語", "简体中文" };

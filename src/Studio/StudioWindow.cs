@@ -85,7 +85,7 @@ namespace Sakura.Studio
         static extern IntPtr RemoveProp(IntPtr hwnd,string key);
         void MarkSettings()
         {
-            if (!testing && panel.Page==3 && !panel.Demo)
+            if (!testing && (panel.Page==3 || panel.Page==PanelView.NewsPage) && !panel.Demo)
                 SetProp(new WindowInteropHelper(this).Handle,Preferences.StudioWindow,(IntPtr)1);
         }
 
@@ -130,6 +130,11 @@ namespace Sakura.Studio
             panel.Chosen=Choose;
             panel.BeginSearch();
             panel.Page=menu?3:0;
+            if (panel.Installed && mode=="--updated")
+            {
+                panel.Page=PanelView.NewsPage;
+                pickerReturn=3;
+            }
             panel.Landscape=Picture(menu);
             panel.LayoutControls();
             Loaded += delegate
@@ -225,8 +230,10 @@ namespace Sakura.Studio
             {
                 try
                 {
+                    string studio=Path.Combine(Install.Home,"Sakura.Studio.exe");
+                    string previous=File.Exists(studio) ? FileVersionInfo.GetVersionInfo(studio).ProductVersion : null;
                     Install.Upgrade();
-                    Install.Run(Install.Home,"Sakura.Studio.exe","--settings");
+                    Install.Run(Install.Home,"Sakura.Studio.exe",previous==Install.Version?"--settings":"--updated");
                 }
                 catch(Exception e) { ShowError(e.Message); return; }
             }
@@ -264,13 +271,22 @@ namespace Sakura.Studio
             }
         }
 
+        [DllImport("user32.dll")]
+        static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
         void RefreshDisplays()
         {
-            var screens=Forms.Screen.AllScreens;
-            if (screens.Length==0) return;
-            displays=screens;
-            var bounds=Array.ConvertAll(displays,s=>s.Bounds);
-            panel.SetDisplays(bounds,Math.Max(0,Array.FindIndex(displays,s=>s.Primary)));
+            // Match the per-monitor coordinates used by the desktop windows.
+            var previous=SetThreadDpiAwarenessContext((IntPtr)(-4));
+            try
+            {
+                var screens=Forms.Screen.AllScreens;
+                if (screens.Length==0) return;
+                displays=screens;
+                var bounds=Array.ConvertAll(displays,s=>s.Bounds);
+                panel.SetDisplays(bounds,Math.Max(0,Array.FindIndex(displays,s=>s.Primary)));
+            }
+            finally { if (previous!=IntPtr.Zero) SetThreadDpiAwarenessContext(previous); }
         }
 
         void DisplaysChanged(object sender,EventArgs args)
@@ -293,7 +309,9 @@ namespace Sakura.Studio
             double scale=Math.Min(Math.Min((b.Width-30)/900.0,(b.Height-30)/560.0),
                 Math.Max(GetDpiForWindow(hwnd)/96.0, Math.Min(b.Width/1840.0,b.Height/1130.0)));
             int w=full?b.Width:(int)(900*scale), h=full?b.Height:(int)(560*scale);
-            SetWindowPos(hwnd,IntPtr.Zero,b.Left+(b.Width-w)/2,b.Top+(b.Height-h)/2,w,h,0x14);
+            var previous=SetThreadDpiAwarenessContext((IntPtr)(-4));
+            try { SetWindowPos(hwnd,IntPtr.Zero,b.Left+(b.Width-w)/2,b.Top+(b.Height-h)/2,w,h,0x14); }
+            finally { if (previous!=IntPtr.Zero) SetThreadDpiAwarenessContext(previous); }
         }
 
         ImageSource Picture(bool live)
@@ -474,7 +492,7 @@ namespace Sakura.Studio
 
         static bool Picker(int page)
         {
-            return page==PanelView.LanguagesPage || page==PanelView.DisplaysPage || page==PanelView.SeasonsPage || page==PanelView.WeatherPage || page==PanelView.CityPage;
+            return page==PanelView.NewsPage || page==PanelView.LanguagesPage || page==PanelView.DisplaysPage || page==PanelView.SeasonsPage || page==PanelView.WeatherPage || page==PanelView.CityPage;
         }
 
         void Go(int page)
@@ -578,6 +596,7 @@ namespace Sakura.Studio
                     case "seasons": pickerReturn=panel.Page; Go(PanelView.SeasonsPage); return;
                     case "languages": pickerReturn=panel.Page; Go(PanelView.LanguagesPage); return;
                     case "return": Go(pickerReturn); return;
+                    case "news": pickerReturn=3; Go(PanelView.NewsPage); return;
                     case "updates": CheckUpdates(true); return;
                     case "back": Go(panel.Page-1); return;
                     case "home": Go(0); return;
@@ -738,6 +757,10 @@ namespace Sakura.Studio
             try
             {
                 panel.Demo=false;
+                Choose("news");
+                if (panel.Page!=PanelView.NewsPage || box.Opacity!=1) throw new Exception("Release notes failed.");
+                Choose("return");
+                if (panel.Page!=3) throw new Exception("Release notes did not return to settings.");
                 Choose("seasons"); Choose("season-3"); Choose("return");
                 if (panel.Page!=3 || Preferences.Load(folder).Season!=Season.Autumn || box.Opacity!=1)
                     throw new Exception("Season selection failed.");

@@ -46,8 +46,16 @@ try {
     & "$framework\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 `
         /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll `
         /win32manifest:src/Windows/Sakura.manifest /win32icon:artifacts/Sakura.ico /out:artifacts/Sakura-Setup.exe `
-        /resource:artifacts/Sakura-Windows-x64.zip,Sakura.zip tools\Setup\Bootstrap.cs src\Application\Ui.cs src\Application\BlossomMark.cs src\Windows\Notice.cs
+        /define:SETUP /resource:artifacts/Sakura-Windows-x64.zip,Sakura.zip tools\Setup\Bootstrap.cs src\Windows\ProductInfo.cs src\Application\Ui.cs src\Application\BlossomMark.cs src\Windows\Notice.cs
     if ($LASTEXITCODE) { throw 'Setup compilation failed.' }
+    $studioInfo = (Get-Item "$out\Sakura.Studio.exe").VersionInfo
+    $notes = Get-Content -Raw src/Application/WhatsNew.cs
+    if ($notes -notmatch 'const string NotesVersion = "([^"]+)"' -or $Matches[1] -ne $studioInfo.ProductVersion) {
+        throw 'Update the localized Studio release notes for this version.'
+    }
+    if ($studioInfo.FileDescription -ne 'Sakura Studio' -or $studioInfo.ProductName -ne 'Sakura') {
+        throw 'Missing Windows app identity.'
+    }
     if ($WindowTest) {
         $test = Start-Process -FilePath .\artifacts\Sakura-Setup.exe -ArgumentList '--check' -WindowStyle Hidden -PassThru
         if (-not $test.WaitForExit(25000) -or $test.ExitCode) { throw 'Isolated setup test failed.' }

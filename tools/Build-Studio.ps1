@@ -12,7 +12,8 @@ $assets = Split-Path $OutDir -Parent
 if ($LASTEXITCODE) { throw 'Icon compiler failed.' }
 & "$OutDir\Sakura.Icon.exe" $assets
 if ($LASTEXITCODE) { throw 'Icon generation failed.' }
-$flags += "/win32icon:$assets\Sakura.ico", "/resource:$PSScriptRoot\..\data\Cities.gz,Sakura.Cities.gz"
+$src += (Resolve-Path src/Windows/ProductInfo.cs).Path
+$flags += '/define:STUDIO',"/win32icon:$assets\Sakura.ico", "/resource:$PSScriptRoot\..\data\Cities.gz,Sakura.Cities.gz"
 $name = 'Sakura.Studio'
 if ($Proof) {
     $name = 'Sakura.Proof'
