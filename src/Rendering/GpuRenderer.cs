@@ -115,10 +115,22 @@ namespace Sakura.Rendering
 
         // Store only rotations present on this tree. Derive the tile size from
         // the furthest covered pixel, so a different font never gets clipped.
+        System.Collections.Generic.IEnumerable<Landscape.Stamp> AtlasStamps()
+        {
+            foreach (var stamp in flowers) yield return stamp;
+            foreach (var stamp in symbols)
+                if (stamp.Dots != null) yield return stamp;
+        }
+
+        internal override void DrawGlyph(int x, int y, Landscape.Stamp stamp, int color)
+        {
+            Sprite(x, y, color, slots[stamp.Slot] - 1);
+        }
+
         D3D11.Image UploadGlyphs()
         {
             int used = 0;
-            foreach (var stamp in flowers)
+            foreach (var stamp in AtlasStamps())
             {
                 if (slots[stamp.Slot] != 0) continue;
                 slots[stamp.Slot] = ++used;
@@ -133,7 +145,7 @@ namespace Sakura.Rendering
             var data = new byte[pitch * height];
             var image = gpu.Texture(pitch, height, D3D11.R8UInt);
             var seen = new bool[used];
-            foreach (var stamp in flowers)
+            foreach (var stamp in AtlasStamps())
             {
                 int slot = slots[stamp.Slot] - 1;
                 if (seen[slot]) continue;
@@ -241,6 +253,7 @@ namespace Sakura.Rendering
                 state.Tree.Position(n, out x, out y);
                 Sprite((int)(x / scale + .5), (int)(y / scale + .5), seasons.Ink[n], slots[flowers[n].Slot] - 1);
             }
+            Branches(state);
             Flush();
             Lake(state);
             Petals(state);

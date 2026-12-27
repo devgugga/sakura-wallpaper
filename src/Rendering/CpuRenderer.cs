@@ -34,6 +34,7 @@ namespace Sakura.Rendering
             if (Options.Stars && painter.Night > .01)
                 Stars(state.Time);
             DrawFlowers(state.Tree);
+            Branches(state);
             Lake(state.Lake.Heights, state.Time);
             Petals(state);
         }
@@ -54,6 +55,15 @@ namespace Sakura.Rendering
                     int i = origin + dots[j].Offset;
                     image[i] = Rgb.Add(Rgb.Mul(image[i], dots[j].Keep), Rgb.Mul(ink, dots[j].Alpha));
                 }
+            }
+        }
+
+        internal override void DrawGlyph(int x, int y, Landscape.Stamp stamp, int color)
+        {
+            foreach (var dot in stamp.Dots)
+            {
+                int i = x + y * width + dot.Offset;
+                Pixels[i] = Rgb.Add(Rgb.Mul(Pixels[i], dot.Keep), Rgb.Mul(color, dot.Alpha));
             }
         }
 

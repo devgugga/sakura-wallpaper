@@ -9,7 +9,7 @@ namespace Sakura.Studio
 {
     static class Install
     {
-        public const string Version = "0.5.0";
+        public const string Version = "0.6.0";
         static readonly bool testing = Array.IndexOf(Environment.GetCommandLineArgs(),"--check") >= 0;
         static readonly string registration = testing ? @"Software\SakuraTest-"+Guid.NewGuid().ToString("N")
             : @"Software\Microsoft\Windows\CurrentVersion\Uninstall\devgugga.Sakura";

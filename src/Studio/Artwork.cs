@@ -200,6 +200,7 @@ namespace Sakura.Studio
             Simulation = new Arrival(art.Anchors);
             renderer = new CpuRenderer(art, Arrival.Seed) { Options = options };
             renderer.SetTime(time, true);
+            renderer.Configure(Simulation.World);
             Image = new WriteableBitmap(art.Width,art.Height,96,96,PixelFormats.Bgr32,null);
         }
         public void Update(double sinceImpact)

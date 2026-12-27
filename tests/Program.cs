@@ -161,6 +161,80 @@ namespace Sakura.Tests
             Console.WriteLine("Four calendar peaks, manual seasons, sky and lake passed.");
         }
 
+        static void EcosystemMemory(Landscape art)
+        {
+            var world = new World(art.Anchors, Seed);
+            var life = world.Life;
+            var renderer = new CpuRenderer(art, Seed);
+            var app = new Wallpaper(world, renderer);
+            var time = new DateTime(2026, 12, 24, 1, 28, 0, DateTimeKind.Utc);
+            renderer.Options.Season = Season.Spring;
+            renderer.SetTime(time, true);
+            renderer.Configure(world);
+            double bud = life.Buds[0];
+            bool flying = false, rested = false;
+            for (int i = 0; i < 300; i++)
+            {
+                world.Step();
+                Insect b = life.Butterflies[0];
+                if (!b.Perched) flying = true;
+                if (flying && b.Perched)
+                {
+                    double x, y;
+                    life.Site(b.Site, out x, out y);
+                    Require(Math.Abs(x - b.X) + Math.Abs(y - b.Y) < .001, "Missed moving perch.");
+                    rested = true;
+                }
+            }
+            Require(rested && life.Buds[0] != bud, "No pollination cycle.");
+
+            world = new World(art.Anchors, Seed);
+            life = world.Life;
+            renderer.Options.Season = Season.Autumn;
+            renderer.SetTime(time, true);
+            renderer.Configure(world);
+            world.Petals[0] = new Petal { X = 1500, Y = 1199, Landing = 1200, Vy = 100, Life = 10, Size = 5 };
+            world.Step();
+            Require(world.Hits == 1 && life.Water[0].Life > 20 && world.Petals[0].Life == 0, "Landing handoff.");
+            double before = life.Water[0].X;
+            world.Lake.Disturb(1492, 1200, 2, false);
+            world.Step();
+            Require(life.Water[0].Vx < -4, "Wave slope ignored.");
+            for (int i = 0; i < 180; i++) world.Step();
+            Require(life.Water[0].Life > 0 && life.Water[0].X != before, "Drift expired too soon.");
+            world.Replant(art.Anchors);
+            Require(life == world.Life && life.Water[0].Life > 0, "Lost drift on replant.");
+            for (int i = 0; i < 1200; i++) world.Step();
+            Require(life.Bank[0].Life > 0, "No leaves caught by island.");
+
+            renderer.Options.Season = Season.Summer;
+            renderer.SetTime(time, true);
+            renderer.Configure(world);
+            app = new Wallpaper(world, renderer);
+            Koi fish = life.School[0];
+            life.Water[0] = new Drift { X = fish.X + 22, Y = fish.Y, Life = 12, Size = 4 };
+            world.Step();
+            Require(life.Water[0].Vx > 0 && life.School[0].X != fish.X, "School did not stir leaf.");
+            app.MovePointer((int)fish.X - 40, (int)fish.Y, 48, 1);
+            Require(life.Influence(fish.X, fish.Y, 160) > .8, "Missing pointer impulse.");
+            for (int i = 0; i < 240; i++) world.Step();
+            Require(life.Pulse == 0 && life.Dragonflies[0].X != 232, "Pointer decay or insect motion.");
+
+            renderer.Options.Season = Season.Winter;
+            renderer.SetTime(time, true);
+            renderer.Configure(world);
+            for (int i = 0; i < 900; i++) world.Step();
+            double px, py;
+            life.Site(0, out px, out py);
+            double snow = life.Snow[0], ice = life.Ice[28];
+            app.MovePointer((int)px, (int)py, 52, 2);
+            app.MovePointer((int)life.IceX(28), life.IceY(28), 52, 2);
+            Require(life.Powder[0].Life > 0 && life.Snow[0] < snow * .2 && life.Ice[28] < ice * .3, "No thaw.");
+            for (int i = 0; i < 300; i++) world.Step();
+            Require(life.Powder[0].Life <= 0 && life.Snow[0] > .2 && life.Ice[28] > .26, "Frost failed to return.");
+            Console.WriteLine("Seasonal memory, perching, drift, school, touch and frost passed.");
+        }
+
         static void Stress(Landscape art)
         {
             var state = new World(art.Anchors, Seed);
@@ -171,6 +245,12 @@ namespace Sakura.Tests
             int glints=0;
             for (int i = 0; i < 18000; i++)
             {
+                if (i % 4500 == 0)
+                {
+                    raster.Options.Season = (Season)(1 + i / 4500);
+                    raster.SetTime(DateTime.UtcNow, true);
+                    raster.Configure(state);
+                }
                 if (i % 2 == 0)
                     app.MovePointer(rng.Next(World.Width), rng.Next(World.Height), rng.Next(-200, 200), rng.Next(-200, 200));
                 int hits=state.Hits;
@@ -343,6 +423,8 @@ namespace Sakura.Tests
                         hour==22.2 ? Season.Summer : Season.Auto;
                     cpu.SetTime(date.AddHours(hour), true);
                     gpu.SetTime(date.AddHours(hour), true);
+                    cpu.Configure(world);
+                    for (int i = 0; i < 45; i++) world.Step();
                     cpu.Draw(world);
                     gpu.Draw(world);
                     int[] actual = gpu.ReadBack();
@@ -483,6 +565,7 @@ namespace Sakura.Tests
                     var art = new Landscape(Path.Combine(DirectoryPath, "Sakura.bin"), eco);
                     Integration(art);
                     Year(art);
+                    EcosystemMemory(art);
                     ArrivalHandoff(art);
                     if (Array.IndexOf(args, "--gpu") >= 0)
                     {

@@ -45,6 +45,8 @@ namespace Sakura.Rendering
         {
             seasons=new Seasons(landscape);
             letters = landscape.Letters;
+            foreach (char c in "*+.^v/\\|{}()<>~=o:@%#-'x")
+                symbols[c] = new Landscape.Stamp { Slot = c * 16 + 8, Dots = landscape.Character(c) };
             stretch = landscape.Stretch;
             width = landscape.Width;
             heightPixels = landscape.Height;
@@ -157,6 +159,7 @@ namespace Sakura.Rendering
 
         internal void Petals(World state)
         {
+            Pond(state);
             Banks(state.Time,state.Wind);
             Blossoms(state);
             if (Options.Petals && seasons.Winter>.001) Snow(state);
@@ -183,13 +186,14 @@ namespace Sakura.Rendering
 
             if (!Options.Fireflies || painter.Night < .01)
                 return;
-            SummerLights(t);
+            SummerLights(state);
             for (int i = 0; i < 92; i++)
             {
                 double a = .48 * t + .37 * i;
                 int x = (int)(380 + (i * 1327) % 2120 + 63 * Math.Sin(a) + 15 * Math.Cos(1.4 * a + i));
                 int y = (int)(801 + 187 * Math.Sin(.7 * a + 1.24 * i) + 24 * Math.Sin(a + .8 * i));
                 double glow = Math.Max(0, Math.Sin(1.27 * t + i * 3.94 + Math.Sin(a)));
+                Scatter(state.Life, ref x, ref y, ref glow);
                 Spark(x, y, i % 3 == 0 ? 0xffb075 : 0x8dfad7, glow * glow * (.88-.82*seasons.Winter) * painter.Night, 9);
             }
         }

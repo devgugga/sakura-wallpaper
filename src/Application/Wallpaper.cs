@@ -6,6 +6,7 @@ namespace Sakura.Application
     public interface ISceneRenderer
     {
         bool IsWater(int x, int y);
+        void Configure(World state);
         void Draw(World state);
     }
 
@@ -28,6 +29,7 @@ namespace Sakura.Application
             if (y > World.Shore + 6 && renderer.IsWater(x, y))
             {
                 double distance = Math.Sqrt((double)dx * dx + (double)dy * dy);
+                state.Life.Touch(x, y, distance);
                 state.Lake.Disturb(x, y, (float)Math.Min(3, .032 * distance), false);
             }
             else if (y < World.Shore)
@@ -37,6 +39,7 @@ namespace Sakura.Application
         // Bound catch-up work after sleep or a stalled message pump.
         public void Frame(double elapsed)
         {
+            renderer.Configure(state);
             remainder += Math.Min(.18, Math.Max(0, elapsed));
             while (remainder >= World.StepSeconds)
             {

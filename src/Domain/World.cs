@@ -12,6 +12,7 @@ namespace Sakura.Domain
     {
         public const int Width = 2560, Height = 1440, Shore = 963, Ground = 1068;
         public const double StepSeconds = 1.0 / 30;
+        public readonly Ecosystem Life;
         public readonly Surface Lake = new Surface();
         public Canopy Tree { get; private set; }
 
@@ -38,6 +39,7 @@ namespace Sakura.Domain
         public World(Blossom[] flowers, int seed)
         {
             Tree = new Canopy(flowers);
+            Life = new Ecosystem(this, seed);
             weather = new Random(seed);
             fall = new Random(seed ^ 0x1349);
             brush = new Random(seed ^ 0x6582);
@@ -49,6 +51,7 @@ namespace Sakura.Domain
         public void TouchFlowers(int x, int y, int dx, int dy)
         {
             double impulse = Math.Max(-82, Math.Min(82, dx * .95 + dy * .47));
+            Life.Touch(x, y, Math.Abs(impulse));
             int id = Tree.Brush(x, y, impulse);
             if (id >= 0 && Math.Abs(impulse) > 18 && Time >= nextTouch)
             {
@@ -82,6 +85,7 @@ namespace Sakura.Domain
             for (int i = 0; i < Petals.Length; i++)
                 if (Petals[i].Life > 0)
                     Fly(ref Petals[i]);
+            Life.Step();
             Lake.Step();
         }
 
@@ -120,11 +124,14 @@ namespace Sakura.Domain
             double liftForce = 22 * Math.Sin(p.Spin * 2) + 12 * Math.Sin(p.Roll);
             p.Vx += dt * ((air - p.Vx) * 1.13 + 58 * Math.Sin(p.Roll));
             p.Vy += dt * (100 + liftForce - (.91 + .47 * Math.Abs(Math.Cos(p.Roll))) * p.Vy);
+            Life.Swirl(ref p);
             p.Spin += dt * (1.6 + p.Vx * .008);
             p.Roll += dt * (2.2 + .3 * p.Size + .67 * Math.Cos(p.Spin));
             p.X += dt * p.Vx;
             p.Y += dt * p.Vy;
             if (p.X < 0 || p.X >= Width)
+                p.Life = 0;
+            else if (Life.Catch(ref p))
                 p.Life = 0;
             else if (p.Y >= p.Landing)
             {
@@ -145,6 +152,7 @@ namespace Sakura.Domain
                 }
                 Lake.Disturb((int)p.X, (int)p.Y, glint ? 5.4f : (float)(1.05 + p.Size * .23), true);
                 Hits++;
+                if (Life.Float(p)) p.Life = 0;
             }
         }
     }

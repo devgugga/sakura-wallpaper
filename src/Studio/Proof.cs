@@ -107,10 +107,42 @@ namespace Sakura.Studio
             for (int frame=0;frame<480;frame++)
             {
                 scene.SetTime(Program.Moonlight,true,start.AddDays(365.0*frame/480));
+                scene.Configure(world);
                 world.Step();
                 scene.Draw(world);
                 Buffer.BlockCopy(scene.Pixels,0,bytes,0,bytes.Length);
                 output.Write(bytes,0,bytes.Length);
+            }
+        }
+
+        // Script ordinary pointer events into four settled scenes. No desktop capture.
+        public static void Ecosystem()
+        {
+            var art = new Rendering.Landscape(Path.Combine(Program.Root, "Sakura.bin"), false);
+            var scene = new Rendering.CpuRenderer(art, Arrival.Seed);
+            var output = Console.OpenStandardOutput();
+            var bytes = new byte[art.Width * art.Height * 4];
+            foreach (Season season in new[] { Season.Spring, Season.Summer, Season.Autumn, Season.Winter })
+            {
+                scene.Options.Season = season;
+                scene.SetTime(Program.Moonlight, true);
+                var world = new Arrival(art.Anchors).World;
+                var app = new Wallpaper(world, scene);
+                scene.Configure(world);
+                for (int i = 0; i < 870; i++) world.Step();
+                for (int frame = 0; frame < 180; frame++)
+                {
+                    int t = frame - 52;
+                    if (t >= 0 && t < 26)
+                    {
+                        if (season == Season.Summer) app.MovePointer(1090 + 16*t, 1238, 16, 2);
+                        if (season == Season.Autumn) app.MovePointer(390 + 21*t, 1240, 21, 6);
+                        if (season == Season.Winter) app.MovePointer(1270 + 28*t, 487 - 8*t, 28, -8);
+                    }
+                    app.Frame(Domain.World.StepSeconds);
+                    Buffer.BlockCopy(scene.Pixels, 0, bytes, 0, bytes.Length);
+                    output.Write(bytes, 0, bytes.Length);
+                }
             }
         }
 

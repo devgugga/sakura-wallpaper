@@ -115,8 +115,9 @@ namespace Sakura.Rendering
             }
         }
 
-        void SummerLights(double t)
+        void SummerLights(World state)
         {
+            double t = state.Time;
             double night=seasons.Summer*painter.Night;
             if (night<.01) return;
             // Low swarms move in arcs over the lake. Each light casts
@@ -127,12 +128,13 @@ namespace Sakura.Rendering
                 int x=97+i*1673%2320+(int)(58*Math.Cos(phase*.61));
                 int y=790+i*781%165+(int)(43*Math.Sin(phase));
                 double power=night*Sq(.5+.5*Math.Sin(phase*2.4));
+                Scatter(state.Life, ref x, ref y, ref power);
                 Spark(x,y,0xffe674,power,20);
                 Spark(x+1,y,0xffd25d,power*.72,10);
                 for(int j=0;j<5;j++)
                 {
                     int v=2*Shore-y+j*4;
-                    if (v<Ground && !IsWater(x,v)) continue;
+                    if (x<0 || x>=World.Width || (v<Ground && !IsWater(x,v))) continue;
                     Spark(x+(int)(4*Math.Sin(j*3.1+t*2+i)),v,0xc6e564,power*(5-j)*.066,5);
                 }
             }

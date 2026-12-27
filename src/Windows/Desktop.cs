@@ -159,6 +159,8 @@ namespace Sakura.Windows
             Configure();
             if (arrival != null)
             {
+                renderer.SetTime(overrideUtc ?? DateTime.UtcNow, true);
+                renderer.Configure(world);
                 arrival.Advance((DateTime.UtcNow.Ticks - impactTicks) / (double)TimeSpan.TicksPerSecond);
                 arrival = null;
             }

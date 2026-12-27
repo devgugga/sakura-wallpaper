@@ -25,6 +25,7 @@ namespace Sakura.Studio
                     return app.Run(new StudioWindow("--check"));
                 }
 #if PROOF
+                if (args.Length==1 && args[0]=="--ecosystem") { Proof.Ecosystem(); return 0; }
                 if (args.Length==1 && args[0]=="--year") { Proof.Year(); return 0; }
                 if (args.Length == 1 && (args[0] == "--proof" || args[0] == "--film"))
                 {
