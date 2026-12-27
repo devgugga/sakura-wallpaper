@@ -19,16 +19,16 @@ namespace Sakura.Rendering
 
         public override bool IsWater(int x, int y)
         {
-            return y >= Ground || (y >= Shore && sky[y / scale * width + x / scale] == 0);
+            return y >= Ground || (y >= Shore && sky[y / scale * width + x * density / scale] == 0);
         }
 
-        internal override void PaintSky(Ephemeris time)
+        internal override void PaintSky(Ephemeris time, bool gradual)
         {
             painter.Begin(time);
             painter.Paint(sky, time, 0, Ground / scale, terrain);
         }
 
-        readonly int[] exposure = new int[World.Width];
+        readonly int[] exposure = new int[World.Width * 2];
         static readonly int[] highlights = Highlights();
 
         static int[] Highlights()
@@ -40,7 +40,7 @@ namespace Sakura.Rendering
 
         void Illuminate()
         {
-            for (int x = 0; x < width; x++) exposure[x] = FlashAt(x * scale);
+            for (int x = 0; x < width; x++) exposure[x] = FlashAt(x * scale / density);
             for (int i = 0; i < sky.Length;)
                 for (int x = 0; x < width; x++, i++)
                 {
@@ -73,7 +73,7 @@ namespace Sakura.Rendering
                 if (ink==0) continue;
                 tree.Position(n, out x, out y);
                 if (flash != 0) ink = BlossomInk(ink, x, y);
-                int origin = (int)(x / scale + .5) + (int)(y / scale + .5) * width;
+                int origin = (int)(x * density / scale + .5) + (int)(y / scale + .5) * width;
                 Landscape.Pixel[] dots = flowers[n].Dots;
                 for (int j = 0; j < dots.Length; j++)
                 {
@@ -110,7 +110,7 @@ namespace Sakura.Rendering
             // One water cell maps to 8 output pixels in detail or 4 in Eco.
             // Calculate its reflected coordinates and tint just once.
             int shift = scale == 1 ? 0 : 1;
-            int span = 8 >> shift;
+            int span = 8 * density >> shift;
             int[] pixels = Pixels;
             for (int j = 0; j < World.Height - Shore; j += (j < Ground - Shore ? scale : 2))
             {
@@ -126,7 +126,7 @@ namespace Sakura.Rendering
                     int sourceX = Math.Max(0, Math.Min(2560 - 8, x + dx + (int)(28 * grad)));
                     int mix = j >= Ground - Shore ? blend[x / 8] : 0;
                     int sourceY = Math.Max(0, Math.Min(Shore - 1 + (mix * (Ground - Shore) >> 8), ySky + ((yTree - ySky) * mix >> 8) + (int)(dy * 32)));
-                    int src = (sourceY >> shift) * width + (sourceX >> shift);
+                    int src = (sourceY >> shift) * width + (sourceX * density >> shift);
                     int light = Math.Min(105, (int)(Math.Max(0, dy * .85 + grad * .35) * 98));
                     int band = Math.Abs(x - painter.LightX + dx * 3), spread = 54 + j / 4;
                     if (band < spread)

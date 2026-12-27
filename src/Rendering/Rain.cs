@@ -35,7 +35,7 @@ namespace Sakura.Rendering
         {
             if ((uint)x >= World.Width) return 0;
             int crest = Shore;
-            for (int i = 0; i < 4; i++) crest = Math.Min(crest, ridges[i * World.Width + x]);
+            for (int i = 0; i < 4; i++) crest = Math.Min(crest, ridges[(i * World.Width + x) * density]);
             return crest;
         }
 
@@ -90,7 +90,7 @@ namespace Sakura.Rendering
                 Drop d = weather.Drops[i];
                 int length = (int)((5 + d.Depth * 10) / scale);
                 int tilt = (int)Math.Round(length * world.Wind * .17);
-                int x = (int)(d.X / scale) - tilt, y = (int)(d.Y / scale) - length;
+                int x = (int)(d.X * density / scale) - tilt, y = (int)(d.Y / scale) - length;
                 if (x < length || x >= width - length || y < length || y >= heightPixels - length) continue;
                 double gain = (.12 + .43 * d.Depth) * (.8 + weather.Rain * .2) * (1 + (flash == 0 ? 0 : weather.Flash * .75));
                 DrawRain(x, y, length, tilt, Rgb.Color(0xa8dfff, gain));

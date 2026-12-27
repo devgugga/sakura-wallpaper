@@ -493,15 +493,18 @@ namespace Sakura.Tests
                 gpu.SetTime(new DateTime(2026,12,24,1,28,0,DateTimeKind.Utc),true);
                 gpu.Draw(world);
                 var reference = gpu.ReadBack();
+                var scene = edges == null ? art : span;
+                Require(scene.Density == (edges == null ? 1 : 2) && reference.Length == scene.Width * scene.Height,
+                    "Wrong panoramic sampling density.");
                 for (int i = 0; i < 2; i++)
                 {
                     var pixels = gpu.ReadDisplay(i);
-                    int offset = edges == null ? 0 : edges[i] / art.Scale;
-                    int width = edges == null ? art.Width : edges[i+1] / art.Scale - offset;
+                    int offset = edges == null ? 0 : edges[i] * scene.Density / art.Scale;
+                    int width = edges == null ? art.Width : edges[i+1] * scene.Density / art.Scale - offset;
                     Require(pixels.Length == width * art.Height, "Incorrect output size.");
                     for (int y=0; y<art.Height; y++)
                         for (int x=0; x<width; x++)
-                            if (pixels[y*width+x] != reference[y*art.Width+offset+x])
+                            if (pixels[y*width+x] != reference[y*scene.Width+offset+x])
                                 throw new Exception("Output differs from source frame.");
                 }
                 gpu.Present();
@@ -544,6 +547,13 @@ namespace Sakura.Tests
                     cpu.Configure(world);
                     for (int i = 0; i < (hour==22.2 || hour==1 ? 107 : 45); i++) world.Step();
                     if (hour==22.2) Require(world.Weather.Flash>.35, "No flash for GPU parity.");
+                    if (hour==8.3)
+                    {
+                        DateTime next = date.AddHours(hour).AddSeconds(15);
+                        cpu.SetTime(next, true);
+                        gpu.SetTime(next);
+                        for (int i=0; i<36; i++) gpu.Draw(world);
+                    }
                     cpu.Draw(world);
                     gpu.Draw(world);
                     int[] actual = gpu.ReadBack();
@@ -691,6 +701,7 @@ namespace Sakura.Tests
                     if (Array.IndexOf(args, "--gpu") >= 0)
                     {
                         CompareGpu(art);
+                        CompareGpu(new Landscape(Path.Combine(DirectoryPath,"Sakura.bin"), art.Scale==2, 2));
                         CheckOutputs(art);
                     }
                     if (Array.IndexOf(args, "--stress") >= 0)

@@ -10,10 +10,10 @@ namespace Sakura.Landscape
             new LandscapeBuilder().PaintLandscape();
         }
 
-        const int Width = 2560, Height = 1440, Horizon = 963, Ground = 1068;
+        const int Horizon = 963, Ground = 1068;
+        int Width, density;
         const int MX = 771, TX = 1788;
-        readonly int[] ridges = new int[Width * 4];
-        readonly int[] sky = new int[Width * Ground];
+        int[] ridges, sky;
         static double Noise(double x, int seed)
         {
             int i = (int)Math.Floor(x);
@@ -51,8 +51,16 @@ namespace Sakura.Landscape
             {
                 for (int x = 0; x < Width; x++)
                 {
-                    double a = x + layer * 700, edge = Math.Abs(x - 865) / 1100.0;
+                    double a = x + layer * 700, edge = Math.Abs(x / (double)density - 865) / 1100.0;
                     double high = 188 * Bell((x - 340 - 125 * layer) / 143.0) + 241 * Bell((x - 1290 + 60 * layer) / 173.0);
+                    // Two valleys flank the central pass. Use native-scale noise and
+                    // glyph spacing across the entire panorama, including the seam.
+                    if (density == 2)
+                        high = 155 * Bell((x - 460 - 174 * layer) / 244.0)
+                             + 106 * Bell((x - 1000 + 77 * layer) / 139.0)
+                             + 214 * Bell((x - 2350 + 87 * layer) / 229.0)
+                             + 130 * Bell((x - 2770 - 65 * layer) / 168.0)
+                             + 120 * Bell((x - 4610 + 32 * layer) / 235.0);
                     double ridge = 154 * Noise(a / 233, 871) + 74 * Noise(a / 67, 43) + 29 * Noise(a / 19, 32) + 14 * Noise(a / 7, 9) + 5 * Noise(a / 2.2, 752);
                     double crest = Horizon - 227 + layer * 58 - 190 * edge - (high + ridge) * (1 - .135 * layer);
                     if (layer > 1)
@@ -62,7 +70,7 @@ namespace Sakura.Landscape
                     for (int y = Math.Max(0, (int)crest); y < Horizon; y++)
                     {
                         double fog = Bell((y - Horizon + 42) / 146.0) * (.8 + .33 * Field(x * .008, y * .06));
-                        double light = .35 + .65 * Bell((x - MX) / 810.0);
+                        double light = .35 + .65 * Bell((x - MX * density) / (810.0 * density));
                         int c = Mul(shade, light * (.9 + .25 * Field(x * .024 + y * .004, y * .004)));
                         c = Add(c, 0x438293, light * (fog * (.6 - layer * .12) + .18 * Bell((y - crest) / 23.0)));
                         sky[y * Width + x] = c;
@@ -72,7 +80,7 @@ namespace Sakura.Landscape
                 }
             }
 
-            for (int i = 0; i < 450; i++)
+            for (int i = 0; i < 450 * density; i++)
             {
                 int x = (int)(Hash(19 * i) * Width), y = Horizon - 2 - (int)(24 * Hash(15 * i));
                 if (Noise(x * .014, 603) < .05)
@@ -86,9 +94,9 @@ namespace Sakura.Landscape
 
         void Island()
         {
-            for (int x = TX - 535; x <= TX + 535; x++)
+            for (int x = TX * density - 535; x <= TX * density + 535; x++)
             {
-                double u = (x - TX) / 530.0, k = Sat(1 - u * u);
+                double u = (x - TX * density) / 530.0, k = Sat(1 - u * u);
                 int top = (int)(Ground - (27 + 58 * k + 24 * Noise(x / 47.0, 349) + 14 * Noise(x / 8.0, 816)) * Math.Sqrt(k));
                 for (int y = top; y < Ground; y++)
                 {
@@ -122,10 +130,27 @@ namespace Sakura.Landscape
             total++;
         }
 
-        public void PaintLandscape()
+        void WriteTerrain(int columns)
         {
+            density = columns;
+            Width = 2560 * columns;
+            ridges = new int[Width * 4];
+            sky = new int[Width * Ground];
             MountainsWide();
             Island();
+            for (int i = 0; i < sky.Length; i++)
+            {
+                double u = (i % Width - Width / 2) / (Width * .5), v = (i / Width - 720) / 720.0;
+                sky[i] = Mul(sky[i], 1 - .39 * Sq(u) - .13 * Sq(v));
+            }
+            foreach (int ridge in ridges) writer.Write((short)ridge);
+            byte[] data = new byte[sky.Length * 4];
+            Buffer.BlockCopy(sky, 0, data, 0, data.Length);
+            writer.Write(data);
+        }
+
+        public void PaintLandscape()
+        {
             t = 10.23;
             bounds = Scene;
             Camera();
@@ -136,20 +161,11 @@ namespace Sakura.Landscape
             // Keep the original glyph seed after moving the glow to the renderer.
             for (int i=0; i<flowers.Count*2; i++) rng.NextDouble();
 
-            for (int i = 0; i < sky.Length; i++)
-            {
-                double u = (i % Width - 1280) / 1280.0, v = (i / Width - 720) / 720.0;
-                sky[i] = Mul(sky[i], 1 - .39 * Sq(u) - .13 * Sq(v));
-            }
-
             using (writer = new BinaryWriter(File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Sakura.bin"))))
             {
-                writer.Write(0x534B5202);
-                foreach (int ridge in ridges)
-                    writer.Write((short)ridge);
-                byte[] data = new byte[sky.Length * 4];
-                Buffer.BlockCopy(sky, 0, data, 0, data.Length);
-                writer.Write(data);
+                writer.Write(0x534B5203);
+                WriteTerrain(1);
+                WriteTerrain(2);
                 for (int i = 33; i <= 126; i++)
                 {
                     writer.Write(font[i].Length);

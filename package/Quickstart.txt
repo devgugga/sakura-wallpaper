@@ -25,7 +25,7 @@ T plays a 30-second day tour. Keys 1-4 show dawn, noon, dusk and night.
 Left/right move 10 minutes. Up/down move one day. Home returns to live time.
 Solar times default to Sao Paulo, Brazil. The moon shows the current phase in a fixed position.
 Sakura.exe uses saved preferences. Detailed on the primary display is the default.
-Detailed targets 15 FPS on Direct3D even when using another monitor.
+Detailed and Eco both target the selected frame rate while visible.
 Direct3D 11 is automatic. Use Sakura.exe --cpu to force software rendering.
 Eco.cmd runs Eco. Use Stop.cmd before switching modes.
 Stop.cmd closes the desktop wallpaper. Running Sakura.exe again does the same.
@@ -56,7 +56,7 @@ Preview.cmd abre uma janela. Espaco pausa e Esc fecha.
 T mostra o ciclo em 30 s. 1-4 selecionam amanhecer, meio-dia, entardecer e noite.
 Esquerda/direita mudam 10 min. Cima/baixo mudam um dia. Home volta ao tempo real.
 Sakura.exe usa as preferencias salvas. O padrao e Detalhado no monitor principal.
-O modo detalhado com Direct3D busca manter 15 FPS mesmo ao usar outro monitor.
+Detalhado e Economico usam a taxa de quadros escolhida enquanto visiveis.
 Direct3D 11 e automatico. Use Sakura.exe --cpu para renderizar pela CPU.
 Eco.cmd inicia o modo economico. Use Stop.cmd antes de trocar de modo.
 Stop.cmd encerra o wallpaper. Abrir Sakura.exe de novo faz o mesmo.

@@ -6,7 +6,8 @@ namespace Sakura.Rendering
 {
     public sealed class Landscape
     {
-        public readonly int Width, Height, Scale;
+        public readonly int Width, Height, Scale, Density;
+        internal readonly int Columns;
         public readonly double Stretch;
         const int TreeX = 1788;
         readonly string file;
@@ -16,7 +17,7 @@ namespace Sakura.Rendering
         {
             public int Origin, Ink, Slot;
         }
-        internal readonly short[] Ridges = new short[World.Width * 4];
+        internal readonly short[] Ridges;
         internal Pixel[] Character(int ch)
         {
             return atlas[ch * 16 + 8];
@@ -49,16 +50,22 @@ namespace Sakura.Rendering
             Stretch = stretch;
             this.file = Path.GetFullPath(file);
             Scale = eco ? 2 : 1;
-            Width = World.Width / Scale;
+            // World coordinates are shared. Only the render grid gains columns.
+            Density = stretch >= 1.65 ? 2 : 1;
+            Columns = World.Width * Density;
+            Width = Columns / Scale;
+            Ridges = new short[Columns * 4];
             Height = World.Height / Scale;
             using (var reader = new BinaryReader(File.OpenRead(file)))
             {
-                if (reader.ReadInt32() != 0x534B5202)
+                if (reader.ReadInt32() != 0x534B5203)
                     throw new InvalidDataException("Unsupported landscape version.");
+                const long singleBytes = World.Width * (4 * sizeof(short) + World.Ground * sizeof(int));
+                if (Density == 2) reader.BaseStream.Seek(singleBytes, SeekOrigin.Current);
                 for (int i = 0; i < Ridges.Length; i++)
                     Ridges[i] = reader.ReadInt16();
                 terrainOffset = reader.BaseStream.Position;
-                reader.BaseStream.Seek(World.Width * World.Ground * 4, SeekOrigin.Current);
+                reader.BaseStream.Seek(sizeof(int) + 3 * singleBytes, SeekOrigin.Begin);
                 var tile = new double[25 * 25];
                 for (int c = 33; c <= 126; c++)
                     BuildType(reader, c, tile);
@@ -98,7 +105,7 @@ namespace Sakura.Rendering
                     }
                     else
                     {
-                        int origin = (int)(x / Scale + .5) + (int)(y / Scale + .5) * Width;
+                        int origin = (int)(x * Density / Scale + .5) + (int)(y / Scale + .5) * Width;
                         wood[branch++] = new Wood { Origin = origin, Slot = slot, Ink = stamp.Ink };
                     }
                 }
@@ -140,9 +147,9 @@ namespace Sakura.Rendering
         {
             int rows = band.Length / Width;
             int height = World.Ground / Scale;
-            byte[] bytes = new byte[World.Width * Scale * 4];
-            int[] pair = Scale == 2 ? new int[World.Width * 2] : null;
-            var shore = Stretch == 1 ? null : new int[Width];
+            byte[] bytes = new byte[Columns * Scale * 4];
+            int[] pair = Scale == 2 ? new int[Columns * 2] : null;
+            var shore = Stretch == Density ? null : new int[Width];
             using (var stream = File.OpenRead(file))
             {
                 stream.Position = terrainOffset;
@@ -157,9 +164,9 @@ namespace Sakura.Rendering
                         else
                         {
                             Buffer.BlockCopy(bytes, 0, pair, 0, bytes.Length);
-                            for (int x = 0; x < World.Width; x += 2)
+                            for (int x = 0; x < Columns; x += 2)
                                 band[y * Width + x / 2] = Half(Half(pair[x], pair[x + 1]),
-                                    Half(pair[World.Width + x], pair[World.Width + x + 1]));
+                                    Half(pair[Columns + x], pair[Columns + x + 1]));
                         }
                         // The island is the only baked land below the shoreline.
                         // Resample it before adding branches so the reflection
@@ -167,10 +174,10 @@ namespace Sakura.Rendering
                         if (shore != null && (first+y)*Scale > World.Shore)
                         {
                             Array.Copy(band, y*Width, shore, 0, Width);
-                            int center = TreeX / Scale;
+                            int center = TreeX * Density / Scale;
                             for (int x=0; x<Width; x++)
                             {
-                                double source = center + (x-center)*Stretch;
+                                double source = center + (x-center)*Stretch/Density;
                                 int ix = (int)Math.Floor(source);
                                 int sample = 0;
                                 if (ix >= 0 && ix+1 < Width)
@@ -226,11 +233,11 @@ namespace Sakura.Rendering
                     {
                         // Start at the nearest range so hidden ridges cast no light.
                         int col = x * Scale, layer = 3;
-                        while (layer >= 0 && height < Ridges[layer * World.Width + col]) layer--;
+                        while (layer >= 0 && height < Ridges[layer * Columns + col]) layer--;
                         if (layer < 0) response = cloud;
                         else
                         {
-                            int depth = height - Ridges[layer * World.Width + col];
+                            int depth = height - Ridges[layer * Columns + col];
                             int rim = Math.Max(0, 50 - depth * 2) + Math.Max(0, 38 - depth / 2);
                             response = Math.Min(210, (3 - layer) * 7 + rim + green);
                         }
@@ -272,7 +279,7 @@ namespace Sakura.Rendering
                 Array.Clear(tile, 0, tile.Length);
                 for (int j = 0; j < n; j++)
                 {
-                    double u = 12 + (cs * x[j] - sn * y[j]) / Stretch, v = 12 + sn * x[j] + cs * y[j];
+                    double u = 12 + (cs * x[j] - sn * y[j]) * Density / Stretch, v = 12 + sn * x[j] + cs * y[j];
                     int i = (int)v * 25 + (int)u;
                     double dx = u - (int)u, dy = v - (int)v;
                     tile[i] += a[j] * (1 - dx) * (1 - dy);
@@ -281,9 +288,9 @@ namespace Sakura.Rendering
                     tile[i + 26] += a[j] * dx * dy;
                 }
 
-                if (Scale == 2 || Stretch != 1)
+                if (Scale == 2 || Stretch != Density)
                 {
-                    double gain = (Scale == 2 ? .36 : 1) / Stretch;
+                    double gain = (Scale == 2 ? .36 : 1) * Density / Stretch;
                     for (int j = 0; j < tile.Length; j++)
                         tile[j] *= gain;
                 }

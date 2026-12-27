@@ -100,13 +100,13 @@ namespace Sakura.Rendering
                         amount*depth*(1-u*u)*.55,5);
                 }
                 Spark(x,y-3,0xffdb87,amount*depth,13);
-                if (x/scale<32 || x/scale>=width-32 || y/scale>=heightPixels-32) continue;
+                if (x*density/scale<32 || x*density/scale>=width-32 || y/scale>=heightPixels-32) continue;
                 for(int j=-2;j<=2;j++)
                 {
                     double a=j*(.61+.1*Math.Sin(.68*t+i))+.08*Math.Sin(i+t);
                     double u=Math.Sin(a)/stretch,v=-Math.Cos(a);
-                    DrawPetal((int)((x+u*size*.55)/scale),(int)((y+v*size*.54)/scale),
-                        (int)(size/scale)+2,u,v,size*.54/scale,size*.18/scale,
+                    DrawPetal((int)((x+u*size*.55)*density/scale),(int)((y+v*size*.54)/scale),
+                        (int)(size/scale)+2,u*stretch,v,size*.54/scale,size*.18/scale,
                         amount*depth*.85,j%2==0);
                 }
                 for (int j=0;j<7;j++)

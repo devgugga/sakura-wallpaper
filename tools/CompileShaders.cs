@@ -52,12 +52,13 @@ internal static class CompileShaders
             using (var shaders = new ResourceWriter(args[1]))
             {
                 foreach (int scale in new[] { 1, 2 })
+                foreach (int density in new[] { 1, 2 })
                 {
-                    string constants = "#define SCALE " + scale + "\n#define SHORE " + World.Shore +
+                    string constants = "#define DENSITY " + density + "\n#define SCALE " + scale + "\n#define SHORE " + World.Shore +
                         "\n#define GROUND " + World.Ground + "\n";
                     byte[] source = Encoding.UTF8.GetBytes(constants + program);
-                    foreach (var entry in new[] { "SpriteVS", "SpritePS", "ScreenVS", "BackgroundPS", "FlashPS", "ShorePS", "LakePS" })
-                        shaders.AddResource(entry + scale, Compile(source, entry));
+                    foreach (var entry in new[] { "SpriteVS", "CanopyVS", "SpritePS", "ScreenVS", "BackgroundPS", "FlashPS", "ShorePS", "LakePS" })
+                        shaders.AddResource(entry + scale + (density == 2 ? "Wide" : ""), Compile(source, entry));
                 }
             }
             return 0;

@@ -113,6 +113,19 @@ namespace Sakura.Domain
             }
         }
 
+        // The renderer can reconstruct all blossom positions from one sample
+        // per occupied spring instead of streaming a sprite per blossom.
+        public const int NodeCount = Count;
+        public void CopyMotion(float[] target)
+        {
+            foreach (int k in occupied)
+            {
+                target[k * 4] = (float)flex[k];
+                target[k * 4 + 1] = (float)(speed[k] * .065);
+                target[k * 4 + 2] = (float)lift[k];
+            }
+        }
+
         public void Position(int index, out double x, out double y)
         {
             Blossom b = Flowers[index];

@@ -1,4 +1,4 @@
-// The build supplies SCALE, SHORE and GROUND from the simulation.
+// The build supplies SCALE, DENSITY, SHORE and GROUND from the simulation.
 Texture2D<float4> instances : register(t0);
 Texture2D<uint> atlas : register(t1);
 Texture2D<float4> scene : register(t2);
@@ -31,7 +31,7 @@ float4 FlashPS(float4 position : SV_Position) : SV_Target
 {
     int2 p = int2(position.xy);
     int2 bolt = lightning();
-    int d = max(0, 2048 - abs(p.x * SCALE - bolt.y));
+    int d = max(0, 2048 - abs((int)((uint)p.x * SCALE / DENSITY) - bolt.y));
     int exposure = bolt.x * (44 + ((d * d * 212) >> 22)) >> 8;
     float4 base = scene[p];
     int strength = (int)round(base.a * 255) * exposure >> 8;
@@ -50,17 +50,38 @@ struct Sprite
     nointerpolation float4 shape : TEXCOORD1;
 };
 
-Sprite SpriteVS(uint vertex : SV_VertexID, uint id : SV_InstanceID)
+Texture2D<float4> motion : register(t7);
+
+Sprite place(uint vertex, uint id, bool blossom)
 {
     int2 cell = int2((id % 128) * 2, id / 128);
     Sprite s;
     s.data = instances[cell];
     s.shape = instances[cell + int2(1, 0)];
+    if (blossom)
+    {
+        float3 spring = motion[int2((int)s.shape.y, 0)].xyz;
+        float2 shift = float2(spring.x + spring.y * s.shape.z, spring.z * s.shape.w);
+        // Round the small displacement separately to preserve subpixel motion.
+        float2 anchor = floor(s.data.xy * .5) * 2;
+        float2 pixels = float2(DENSITY, 1) / SCALE;
+        s.data.xy = anchor * pixels + floor((s.data.xy - anchor + shift) * pixels + .5);
+    }
     float radius = s.data.w >= 0 || s.shape.z == 0 ? s.shape.x : -s.data.w;
     float2 corner = float2(vertex == 1 || vertex >= 4, vertex == 2 || vertex == 3 || vertex == 5);
     float2 pos = s.data.xy - radius + corner * (2 * radius + 1);
-    s.position = float4(pos * float2(2.0 / 2560, -2.0 / 1440) * SCALE + float2(-1, 1), 0, 1);
+    s.position = float4(pos * float2(2.0 / (2560 * DENSITY), -2.0 / 1440) * SCALE + float2(-1, 1), 0, 1);
     return s;
+}
+
+Sprite SpriteVS(uint vertex : SV_VertexID, uint id : SV_InstanceID)
+{
+    return place(vertex, id, false);
+}
+
+Sprite CanopyVS(uint vertex : SV_VertexID, uint id : SV_InstanceID)
+{
+    return place(vertex, id, true);
 }
 
 float4 SpritePS(Sprite s) : SV_Target
@@ -114,7 +135,7 @@ float4 water(int2 p, bool upper)
 {
     int j = (p.y - SHORE / SCALE) * SCALE;
 
-    const int span = 8 / SCALE;
+    const int span = 8 * DENSITY / SCALE;
     int cell = (uint)p.x / (uint)span;
     int x = cell * 8;
 
@@ -145,7 +166,7 @@ float4 water(int2 p, bool upper)
         tint += highlight(glint);
     }
     int power = clamp(row.w + (int)(gy * 42), 12, 157);
-    int2 source = int2((uint)sx / SCALE + (p.x & (span - 1)), (uint)sy / SCALE);
+    int2 source = int2((uint)sx * DENSITY / SCALE + (p.x & (span - 1)), (uint)sy / SCALE);
     float3 mirrored = scene[source].rgb;
     if (!upper && source.y >= SHORE / SCALE)
         mirrored = shoreline[source - int2(0, SHORE / SCALE)].rgb;
@@ -157,7 +178,7 @@ float4 water(int2 p, bool upper)
 float4 ShorePS(float4 position : SV_Position) : SV_Target
 {
     int2 p = int2(position.xy) + int2(0, SHORE / SCALE);
-    int aligned = p.x & ~(8 / SCALE - 1);
+    int aligned = p.x & ~(8 * DENSITY / SCALE - 1);
     float4 reflected = water(p, true);
     return any(sky[int2(aligned, p.y)].rgb) ? float4(scene[p].rgb, 1) : reflected;
 }

@@ -137,7 +137,9 @@ namespace Sakura.Rendering
             var desc = new SwapDesc { Width = displays[0].Source.Right, Height = h, Format = Bgra, Divisor = 1,
                 Samples = 1, Usage = 0x20, Count = 1, Window = windows[0], Windowed = 1 };
             int level;
-            Check(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7,
+            // All device and context calls run on the wallpaper thread.
+            const int singleThreaded = 1, bgraSupport = 0x20;
+            Check(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, bgraSupport | singleThreaded, IntPtr.Zero, 0, 7,
                 ref desc, out displays[0].Chain, out device, out level, out context));
             Own(device);
             Own(displays[0].Chain);
@@ -317,9 +319,9 @@ namespace Sakura.Rendering
             copy(context, dest.Texture, source.Texture);
         }
 
-        public void Target(IntPtr output, int rows)
+        public void Target(IntPtr output, int rows, int first = 0)
         {
-            var viewport = new Viewport { Width = width, Height = rows, MaxDepth = 1 };
+            var viewport = new Viewport { Y = first, Width = width, Height = rows, MaxDepth = 1 };
             setView(context, 1, ref viewport);
             setTarget(context, 1, ref output, IntPtr.Zero);
         }

@@ -19,7 +19,7 @@ namespace Sakura.Rendering
 
         void Glyph(double x, double y, char c, int color, double light)
         {
-            int px = (int)(x / scale + .5), py = (int)(y / scale + .5);
+            int px = (int)(x * density / scale + .5), py = (int)(y / scale + .5);
             if (light < .035 || px < 12 || py < 12 || px >= width - 12 || py >= heightPixels - 12) return;
             DrawGlyph(px, py, symbols[c], Rgb.Color(color, light));
         }
@@ -160,7 +160,7 @@ namespace Sakura.Rendering
         void Leaf(Drift leaf, double px, double power, bool afloat)
         {
             double alpha = power * Clamp(leaf.Life * .34) * (afloat ? .69 : .95);
-            int x = (int)(px / scale), y = (int)((leaf.Y + leaf.Lift) / scale);
+            int x = (int)(px * density / scale), y = (int)((leaf.Y + leaf.Lift) / scale);
             double length = (leaf.Size + 1.4) / scale;
             int r = (int)length + 2;
             if (alpha < .01 || x < r || y < r || x >= width - r || y >= heightPixels - r) return;

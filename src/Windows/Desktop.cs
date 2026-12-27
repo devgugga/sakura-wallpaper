@@ -42,9 +42,7 @@ namespace Sakura.Windows
         static Landscape landscape;
         static bool closed, preview, dirty, raised, paused, testing;
         static DateTime? overrideUtc;
-        static double interactiveUntil;
         static bool refresh;
-        const int IdleFramesPerSecond = 8;
         // Preview controls never change the system clock or the live desktop.
         static DayTour tour;
         static double tourSeconds;
@@ -207,7 +205,7 @@ namespace Sakura.Windows
         }
 
         static int lastX = -1, lastY, lastDisplay = -1;
-        static void Pointer(double now)
+        static void Pointer()
         {
             int x, y;
             int display = outputs.Pointer(out x, out y);
@@ -217,7 +215,6 @@ namespace Sakura.Windows
                 int dx = x - lastX, dy = y - lastY;
                 if (dx * dx + dy * dy > 4)
                 {
-                    interactiveUntil = now + 2.5;
                     wallpaper.MovePointer(x, y, dx, dy);
                 }
             }
@@ -387,8 +384,8 @@ namespace Sakura.Windows
                     try
                     {
                         int[] edges = outputs.Edges;
-                        int left = edges == null ? 0 : edges[i] / landscape.Scale;
-                        int right = edges == null ? landscape.Width : edges[i+1] / landscape.Scale;
+                        int left = edges == null ? 0 : edges[i] * landscape.Density / landscape.Scale;
+                        int right = edges == null ? landscape.Width : edges[i+1] * landscape.Density / landscape.Scale;
                         int lines = Native.StretchDIBits(dc, 0, 0, rect.r, rect.b, left, 0,
                             right - left, landscape.Height, (IntPtr)bytes, ref bmi, 0, 0xcc0020);
                         if (testing && lines < 1) throw new Exception("GDI blit failed.");
@@ -525,7 +522,7 @@ namespace Sakura.Windows
                         if (interval > 0) elapsed += late;
                     }
                     if (!testing && settings.Touch)
-                        Pointer(now);
+                        Pointer();
                     if (tour != null)
                     {
                         tourSeconds += Math.Min(.18, elapsed);
@@ -544,11 +541,8 @@ namespace Sakura.Windows
                     }
                     frames++;
                     dirty = false;
-                    // Keep Detailed smooth while the primary screen is visible,
-                    // including when another monitor owns the cursor or focus.
-                    bool smooth = preview || (gpu != null && !eco) || now < interactiveUntil;
-                    int rate = smooth ? settings.Fps : IdleFramesPerSecond;
-                    interval = 1.0 / rate;
+                    // Resolution and cadence are independent, including in Eco.
+                    interval = 1.0 / settings.Fps;
                     next += interval;
                 }
 

@@ -7,8 +7,11 @@ namespace Sakura.Rendering
     public sealed class GpuRenderer : SceneRenderer, IDisposable
     {
         readonly D3D11 gpu = new D3D11();
-        readonly D3D11.Image terrain, background, scene, strip, waves, rows, atlas, sprites;
-        readonly IntPtr spriteVS, spritePS, screenVS, backgroundPS, flashPS, shorePS, lakePS;
+        readonly D3D11.Image terrain, background, scene, strip, waves, rows, atlas, sprites, canopy, motion;
+        readonly float[] offsets = new float[Canopy.NodeCount * 4];
+        int blossomCount;
+        bool canopyDirty;
+        readonly IntPtr canopyVS, spriteVS, spritePS, screenVS, backgroundPS, flashPS, shorePS, lakePS;
         readonly float[] scanlines = new float[(World.Height - Shore) * 8 + 8];
         readonly float[] instances;
         const int BandRows = 32;
@@ -37,22 +40,24 @@ namespace Sakura.Rendering
                 {
                     if (edges[i] <= edges[i - 1] || (edges[i] & 1) != 0)
                         throw new ArgumentException("Display edges must increase and align to Eco pixels.", "edges");
-                    pixels[i] = edges[i] / scale;
+                    pixels[i] = edges[i] * density / scale;
                 }
             }
             try
             {
                 gpu.Open(windows, width, heightPixels, pixels);
+                string variant = scale + (density == 2 ? "Wide" : "");
                 var shaders = new ResourceManager("Scene", typeof(GpuRenderer).Assembly);
                 try
                 {
-                    spriteVS = gpu.Shader((byte[])shaders.GetObject("SpriteVS" + scale), true);
-                    spritePS = gpu.Shader((byte[])shaders.GetObject("SpritePS" + scale), false);
-                    screenVS = gpu.Shader((byte[])shaders.GetObject("ScreenVS" + scale), true);
-                    backgroundPS = gpu.Shader((byte[])shaders.GetObject("BackgroundPS" + scale), false);
-                    flashPS = gpu.Shader((byte[])shaders.GetObject("FlashPS" + scale), false);
-                    shorePS = gpu.Shader((byte[])shaders.GetObject("ShorePS" + scale), false);
-                    lakePS = gpu.Shader((byte[])shaders.GetObject("LakePS" + scale), false);
+                    canopyVS = gpu.Shader((byte[])shaders.GetObject("CanopyVS" + variant), true);
+                    spriteVS = gpu.Shader((byte[])shaders.GetObject("SpriteVS" + variant), true);
+                    spritePS = gpu.Shader((byte[])shaders.GetObject("SpritePS" + variant), false);
+                    screenVS = gpu.Shader((byte[])shaders.GetObject("ScreenVS" + variant), true);
+                    backgroundPS = gpu.Shader((byte[])shaders.GetObject("BackgroundPS" + variant), false);
+                    flashPS = gpu.Shader((byte[])shaders.GetObject("FlashPS" + variant), false);
+                    shorePS = gpu.Shader((byte[])shaders.GetObject("ShorePS" + variant), false);
+                    lakePS = gpu.Shader((byte[])shaders.GetObject("LakePS" + variant), false);
                 }
                 finally { shaders.ReleaseAllResources(); }
                 terrain = gpu.Texture(width, Ground / scale);
@@ -72,6 +77,8 @@ namespace Sakura.Rendering
                 int lines = (Math.Max(flowers.Length + 247 + 105, 220 * 2 + 92 + Landscape.Credit.Length * 320) + 127) / 128;
                 sprites = gpu.Texture(256, lines, D3D11.Float4, dynamic: true);
                 instances = new float[lines * 128 * 8];
+                canopy = gpu.Texture(256, lines, D3D11.Float4);
+                motion = gpu.Texture(Canopy.NodeCount, 1, D3D11.Float4, dynamic: true);
             }
             catch
             {
@@ -91,21 +98,35 @@ namespace Sakura.Rendering
 
         public override bool IsWater(int x, int y)
         {
-            return y >= Ground || (y >= Shore && !land[(y / scale - Shore / scale) * width + x / scale]);
+            return y >= Ground || (y >= Shore && !land[(y / scale - Shore / scale) * width + x * density / scale]);
         }
 
-        internal override void PaintSky(Ephemeris time)
+        Ephemeris skyTime;
+        int nextRow;
+
+        internal override void PaintSky(Ephemeris time, bool gradual)
         {
+            canopyDirty = true;
             painter.Begin(time);
-            // The previous frame is no longer needed here. Reuse its scene
-            // texture as scratch space before drawing the next canopy.
-            for (int first = 0; first < Ground / scale; first += BandRows)
+            skyTime = time;
+            nextRow = 0;
+            if (!gradual) PaintBands(Ground / scale);
+        }
+
+        // Reuse the previous scene as staging space. Only replace the rows
+        // refreshed this frame. Explicit user changes still paint immediately.
+        void PaintBands(int budget)
+        {
+            int first = nextRow;
+            int end = Math.Min(Ground / scale, first + budget);
+            while (nextRow < end)
             {
-                int rows = Math.Min(BandRows, Ground / scale - first);
-                painter.Paint(band, time, first, rows, null);
-                gpu.UploadRows(scene, band, first, rows);
+                int rows = Math.Min(BandRows, end - nextRow);
+                painter.Paint(band, skyTime, nextRow, rows, null);
+                gpu.UploadRows(scene, band, nextRow, rows);
+                nextRow += rows;
             }
-            gpu.Target(background.Target, Ground / scale);
+            gpu.Target(background.Target, end - first, first);
             gpu.Resource(2, scene);
             gpu.Resource(3, terrain);
             gpu.Draw(screenVS, backgroundPS, 1, false);
@@ -257,8 +278,31 @@ namespace Sakura.Rendering
             gpu.Resource(3, null);
         }
 
+        void CacheBlossoms(Canopy tree)
+        {
+            count = 0;
+            for (int n = 0; n < flowers.Length; n++)
+            {
+                int ink = seasons.Ink[n];
+                if (ink == 0) continue;
+                var b = tree.Flowers[n];
+                int i = Sprite(0, 0, ink, slots[flowers[n].Slot] - 1);
+                instances[i-4] = b.X;
+                instances[i-3] = b.Y;
+                instances[i+1] = b.Node;
+                instances[i+2] = n % 7 - 3;
+                instances[i+3] = 1 + .16f * (n % 5 - 2);
+            }
+            blossomCount = count;
+            gpu.Upload(canopy, instances);
+            count = 0;
+            canopyDirty = false;
+        }
+
         public override void Draw(World state)
         {
+            if (nextRow < Ground / scale) PaintBands(BandRows);
+            if (canopyDirty) CacheBlossoms(state.Tree);
             PrepareFlash(state);
             PrepareLake(state);
             if (flash == 0) gpu.CopyImage(scene, background);
@@ -272,14 +316,26 @@ namespace Sakura.Rendering
             gpu.Target(scene.Target, heightPixels);
             if (Options.Stars && painter.Night > .01) Stars(state.Time);
             StormLight(state);
-            for (int n = 0; n < flowers.Length; n++)
+            if (flash == 0)
+            {
+                Flush();
+                state.Tree.CopyMotion(offsets);
+                gpu.Stream(motion, offsets, offsets.Length);
+                gpu.Resource(0, canopy, true);
+                gpu.Resource(7, motion, true);
+                gpu.Resource(1, atlas);
+                gpu.Draw(canopyVS, spritePS, blossomCount, true);
+                gpu.Resource(7, null, true);
+                gpu.Resource(0, null, true);
+            }
+            else for (int n = 0; n < flowers.Length; n++)
             {
                 double x, y;
                 if (seasons.Ink[n]==0) continue;
                 state.Tree.Position(n, out x, out y);
                 int ink = seasons.Ink[n];
-                if (flash != 0) ink = BlossomInk(ink, x, y);
-                Sprite((int)(x / scale + .5), (int)(y / scale + .5), ink, slots[flowers[n].Slot] - 1);
+                ink = BlossomInk(ink, x, y);
+                Sprite((int)(x * density / scale + .5), (int)(y / scale + .5), ink, slots[flowers[n].Slot] - 1);
             }
             Branches(state);
             Flush();

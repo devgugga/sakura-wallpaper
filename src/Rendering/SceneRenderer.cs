@@ -8,25 +8,35 @@ namespace Sakura.Rendering
     {
         public Preferences Options = new Preferences();
         internal const int Shore = World.Shore, Ground = World.Ground, stride = Surface.Stride;
-        internal readonly int scale, width, heightPixels;
+        internal readonly int scale, width, heightPixels, density;
         internal readonly SkyPainter painter;
         internal readonly Seasons seasons;
         Season lastSeason;
         WeatherRegion lastRegion;
-        long lastSky = long.MinValue;
+        long lastSky = long.MinValue, lastPaint;
         public void SetTime(DateTime utc, bool exact = false, DateTime? calendar = null)
         {
             long bucket = utc.Ticks / (TimeSpan.TicksPerSecond * 15);
             if (!exact && !calendar.HasValue && bucket == lastSky && lastSeason==Options.Season && painter.Cloud == Options.Forecast.Cloud && lastRegion == Options.Region)
                 return;
+            // Only small, automatic solar changes may be spread over several frames.
+            bool gradual = !exact && !calendar.HasValue && lastSky != long.MinValue &&
+                bucket == lastSky + 1 && lastSeason == Options.Season && lastRegion == Options.Region &&
+                painter.Cloud == Options.Forecast.Cloud;
+            var sky = new Ephemeris(utc, Options.Latitude, Options.Longitude);
+            // At high noon a minute moves the sun by less than half a world
+            // pixel. Keep full cadence around the faster horizon transitions.
+            int period = sky.Altitude > 30 || sky.Altitude < -14 ? 4 : 1;
+            lastSky = bucket;
+            if (gradual && bucket - lastPaint < period) return;
+            lastPaint = bucket;
             lastSeason=Options.Season;
             lastRegion = Options.Region;
             double phase = Seasons.Phase(Options.Calendar(calendar ?? utc), lastSeason);
             if (lastSeason == Season.Auto && Options.Latitude > 0) phase = (phase + 2) % 4;
             seasons.Update(phase);
             painter.Cloud = Options.Forecast.Cloud;
-            PaintSky(new Ephemeris(utc, Options.Latitude, Options.Longitude));
-            lastSky = bucket;
+            PaintSky(sky, gradual);
         }
 
         readonly Landscape.Dot[][] letters;
@@ -58,6 +68,7 @@ namespace Sakura.Rendering
             width = landscape.Width;
             heightPixels = landscape.Height;
             scale = landscape.Scale;
+            density = landscape.Density;
             painter = new SkyPainter(landscape,seasons);
             flowers = landscape.Flowers;
             random = new Random(seed);
@@ -73,7 +84,7 @@ namespace Sakura.Rendering
         }
 
         public abstract bool IsWater(int x, int y);
-        internal abstract void PaintSky(Ephemeris sky);
+        internal abstract void PaintSky(Ephemeris sky, bool gradual);
         public abstract void Draw(World state);
         internal abstract void DrawSpark(int x, int y, int color, int radius, int extent);
         internal abstract void DrawPetal(int x, int y, int r, double cs, double sn,
@@ -81,7 +92,7 @@ namespace Sakura.Rendering
 
         void Spark(int x, int y, int color, double lum, int radius)
         {
-            x /= scale;
+            x = x * density / scale;
             y /= scale;
             radius = Math.Max(1, radius / scale);
             if (x < radius || x >= width - radius || y < radius || y >= heightPixels - radius || lum < .01)
@@ -188,11 +199,11 @@ namespace Sakura.Rendering
                 if (p.Life <= 0)
                     continue;
                 double alpha = Clamp(p.Rest > 0 ? p.Rest : 1);
-                int x = (int)p.X / scale, y = (int)p.Y / scale;
+                int x = (int)(p.X * density) / scale, y = (int)p.Y / scale;
                 int r = (int)p.Size / scale + 2;
                 if (x < r || y < r || x >= width - r || y >= heightPixels - r)
                     continue;
-                Spark(x * scale, y * scale, seasons.Petal, .42 * alpha, r * scale + 5);
+                Spark(x * scale / density, y * scale, seasons.Petal, .42 * alpha, r * scale + 5);
                 double cs = Math.Cos(p.Spin), sn = Math.Sin(p.Spin), thick = 1.05 + .53 * p.Size * Math.Abs(Math.Cos(p.Roll));
                 double length = (p.Size + .6) / scale;
                 thick /= scale;
