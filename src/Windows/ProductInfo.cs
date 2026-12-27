@@ -16,6 +16,6 @@ namespace Sakura
 {
     internal static class ProductInfo
     {
-        internal const string Version = "0.10.0";
+        internal const string Version = "0.11.0";
     }
 }

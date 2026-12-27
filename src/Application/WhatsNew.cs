@@ -2,7 +2,7 @@ namespace Sakura.Application
 {
     public static partial class Ui
     {
-        public const string NotesVersion = "0.10.0";
+        public const string NotesVersion = "0.11.0";
         public static string WhatsNew { get { return Pick(
             "What’s new",
             "Novidades",
@@ -11,53 +11,53 @@ namespace Sakura.Application
             "Neuigkeiten",
             "新機能",
             "更新内容"); } }
-        public static string WideTitle { get { return Pick(
-            "One landscape, two screens",
-            "Uma paisagem, duas telas",
-            "Un paisaje, dos pantallas",
-            "Un paysage, deux écrans",
-            "Eine Landschaft auf zwei Bildschirmen",
-            "2つの画面に広がる風景",
-            "双屏，一幅风景"); } }
-        public static string WideBody { get { return Pick(
-            "Span adds new mountain ridges and more room for the tree. The moon stays round across both screens.",
-            "No modo Estender, a árvore ganha espaço entre novas montanhas e a lua mantém seu formato.",
-            "Al extender el paisaje, surgen nuevas montañas. El árbol gana espacio y la luna sigue redonda.",
-            "Le paysage étendu gagne de nouvelles crêtes. L’arbre respire et la lune reste ronde.",
-            "Im Panorama erscheinen neue Bergketten. Der Baum hat mehr Platz und der Mond bleibt rund.",
-            "画面を拡張すると新たな山並みが現れ、木がゆったりと枝を広げます。月も丸いままです。",
-            "扩展模式绘制出新的山脊，树冠有了更多舒展的空间，月亮也保持圆润。"); } }
-        public static string EcoTitle { get { return Pick(
-            "Smooth motion in Eco",
-            "Fluidez no modo Econômico",
-            "Movimiento fluido en modo Eco",
-            "Des animations fluides en mode Éco",
-            "Flüssige Bewegung im Eco-Modus",
-            "エコモードでも滑らかに",
-            "节能模式更流畅"); } }
-        public static string EcoBody { get { return Pick(
-            "Eco keeps your chosen frame rate even when the mouse is still. Pick 15, 24 or 30 FPS in Studio.",
-            "O modo Econômico mantém a taxa escolhida mesmo com o mouse parado. Escolha 15, 24 ou 30 FPS no Studio.",
-            "El modo Eco mantiene la tasa elegida aunque no muevas el ratón. Elige 15, 24 o 30 FPS en Studio.",
-            "Le mode Éco conserve la cadence choisie même si la souris reste immobile. Choisissez 15, 24 ou 30 images/s.",
-            "Auch bei ruhender Maus behält der Eco-Modus die gewählte Bildrate bei. Wähle 15, 24 oder 30 FPS.",
-            "マウスを止めても設定したフレームレートが維持されます。Studio で 15、24、30 FPS から選べます。",
-            "即使鼠标静止，节能模式也会保持所选帧率。可在 Studio 中选择 15、24 或 30 FPS。"); } }
-        public static string SkyTitle { get { return Pick(
-            "A gentler change of light",
-            "Mudanças de luz mais suaves",
-            "Cambios de luz más suaves",
-            "Une lumière plus douce",
-            "Sanftere Lichtwechsel",
-            "より自然な光の変化",
-            "光线变化更柔和"); } }
-        public static string SkyBody { get { return Pick(
-            "As the sun moves, Sakura refreshes the sky in small steps to reduce sudden spikes in CPU usage.",
-            "À medida que o sol se move, o Sakura atualiza o céu em pequenas etapas para reduzir picos de CPU.",
-            "Con el paso del sol, Sakura actualiza el cielo en pequeños pasos para reducir los picos de uso de CPU.",
-            "Sakura actualise le ciel par étapes au fil du soleil pour limiter les pics d’utilisation du processeur.",
-            "Mit dem Sonnenlauf aktualisiert Sakura den Himmel schrittweise und reduziert so CPU-Spitzen.",
-            "太陽の動きに合わせて空を少しずつ描き直し、CPU 負荷の急上昇を抑えます。",
-            "随着太阳移动，Sakura 分步更新天空，减少 CPU 占用率的突然攀升。"); } }
+        public static string CpuTitle { get { return Pick(
+            "Less work across displays",
+            "Menos trabalho para a CPU",
+            "Menos trabajo para la CPU",
+            "Moins de travail pour le processeur",
+            "Weniger Arbeit für die CPU",
+            "CPU の負荷を軽減",
+            "减轻 CPU 负担"); } }
+        public static string CpuBody { get { return Pick(
+            "Sakura asks the graphics driver to use fewer background threads while keeping your frame rate and resolution.",
+            "O Sakura pede ao driver de vídeo que use menos threads em segundo plano e mantém a resolução e os FPS escolhidos.",
+            "Sakura pide al controlador gráfico que use menos hilos en segundo plano y conserva la resolución y los FPS elegidos.",
+            "Sakura demande au pilote graphique de limiter les tâches de fond et conserve la définition et la cadence choisies.",
+            "Sakura fordert weniger Hintergrundthreads vom Grafiktreiber an. Auflösung und Bildrate bleiben wie eingestellt.",
+            "グラフィックドライバーにバックグラウンドのスレッド数を抑えるよう要求し、解像度とフレームレートの設定を維持します。",
+            "Sakura 请求显卡驱动减少后台线程，保留您选择的分辨率和帧率。"); } }
+        public static string WaveTitle { get { return Pick(
+            "A cleaner shoreline",
+            "Contornos naturais na margem",
+            "Una orilla más definida",
+            "Des rives plus nettes",
+            "Klarere Uferlinien",
+            "水際をより自然に",
+            "更自然的岸线"); } }
+        public static string WaveBody { get { return Pick(
+            "Water now follows the shoreline pixel by pixel. Black strips no longer appear around the roots or below distant lights.",
+            "A água segue o contorno da margem pixel a pixel. As faixas pretas sumiram das raízes e debaixo das luzes ao longe.",
+            "El agua sigue la orilla píxel a píxel. Ya no hay franjas negras entre las raíces ni bajo las luces lejanas.",
+            "L’eau épouse la rive au pixel près. Les bandes noires ont disparu près des racines et sous les lumières au loin.",
+            "Das Wasser folgt dem Ufer pixelgenau. Die schwarzen Streifen an den Wurzeln und unter fernen Lichtern sind verschwunden.",
+            "水面が岸の輪郭に沿うようになり、木の根元や遠くの灯りの下にあった黒い帯が消えました。",
+            "水面逐像素贴合岸线，树根周围和远处灯光下的黑条消失了。"); } }
+        public static string FlashTitle { get { return Pick(
+            "Lightning through the branches",
+            "Relâmpagos entre os galhos",
+            "Relámpagos entre las ramas",
+            "Des éclairs dans les branches",
+            "Blitze zwischen den Zweigen",
+            "枝の間を照らす稲妻",
+            "枝叶间的闪电"); } }
+        public static string FlashBody { get { return Pick(
+            "In a thunderstorm, the GPU lights each blossom using the wind motion it already has.",
+            "Durante a tempestade, a GPU usa o movimento dos galhos ao vento para iluminar cada flor no instante do clarão.",
+            "Durante una tormenta, la GPU utiliza el movimiento de las ramas para iluminar cada flor al caer un rayo.",
+            "Pendant l’orage, le processeur graphique utilise le mouvement des branches pour éclairer chaque fleur à chaque éclair.",
+            "Bei Gewitter nutzt die GPU die Bewegung der Zweige im Wind, um jede Blüte bei einem Blitz zu beleuchten.",
+            "雷雨のときは、GPU が風に揺れる枝の動きを利用して、稲妻に照らされる花を一輪ずつ描きます。",
+            "雷暴时，GPU 利用树枝随风摆动的数据，在闪电亮起的瞬间照亮每朵花。"); } }
     }
 }

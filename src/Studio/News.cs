@@ -23,9 +23,9 @@ namespace Sakura.Studio
             Art.Text(g,"Sakura   ·   v"+Ui.NotesVersion,106,61,15,Pink,"Segoe UI",true);
             Art.Text(g,Ui.WhatsNew,51,120,39,White,"Georgia");
             Art.Line(g,64,192,64,378,Mist,.27);
-            Feature(192,Pink,Ui.WideTitle,Ui.WideBody);
-            Feature(285,0x82e7cf,Ui.EcoTitle,Ui.EcoBody);
-            Feature(378,0xffd89d,Ui.SkyTitle,Ui.SkyBody);
+            Feature(192,Pink,Ui.CpuTitle,Ui.CpuBody);
+            Feature(285,0x82e7cf,Ui.WaveTitle,Ui.WaveBody);
+            Feature(378,0xffd89d,Ui.FlashTitle,Ui.FlashBody);
             Primary("return",Ui.Scene,54,466,244);
         }
 
