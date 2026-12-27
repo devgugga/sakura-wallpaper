@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateRange(1, 3600)][int]$Seconds = 60)
+param([ValidateRange(1, 3600)][int]$Seconds = 60, [switch]$Gpu, [string]$Csv)
 
 $ErrorActionPreference = 'Stop'
 if (-not ('Sakura.Monitor' -as [type])) {
@@ -18,11 +18,14 @@ namespace Sakura {
         public static int Frames(int processId) {
             IntPtr parent = IntPtr.Zero;
             while ((parent = FindWindowEx(IntPtr.Zero, parent, null, null)) != IntPtr.Zero) {
-                var window = FindWindowEx(parent, IntPtr.Zero, "MoonlitSakuraWindow", null);
-                if (window == IntPtr.Zero) continue;
-                int owner;
-                GetWindowThreadProcessId(window, out owner);
-                if (owner == processId) return (int)GetProp(window, "Sakura.PresentedFrames");
+                IntPtr window = IntPtr.Zero;
+                while ((window = FindWindowEx(parent, window, "MoonlitSakuraWindow", null)) != IntPtr.Zero) {
+                    int owner;
+                    GetWindowThreadProcessId(window, out owner);
+                    if (owner != processId) continue;
+                    int count = (int)GetProp(window, "Sakura.PresentedFrames");
+                    if (count != 0) return count;
+                }
             }
             return 0;
         }
@@ -33,33 +36,73 @@ namespace Sakura {
 
 $desktop = Get-Process -Name Sakura | Where-Object { [Sakura.Monitor]::Frames($_.Id) -ne 0 }
 if (-not $desktop) { throw 'No running desktop wallpaper with frame counters found.' }
-$start = [Sakura.Monitor]::Frames($desktop.Id)
-$cpu = $desktop.TotalProcessorTime.TotalSeconds
-$timer = [Diagnostics.Stopwatch]::StartNew()
-$sum = 0.0
-$peak = 0L
-for ($i = 0; $i -lt $Seconds; $i++) {
-    $delay = [Math]::Max(1, [int](($i + 1) * 1000 - $timer.Elapsed.TotalMilliseconds))
+
+function Get-EngineTime {
+    if (!$Gpu) { return }
+    $engines = Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine -Filter "Name LIKE 'pid_$($desktop.Id)_%'"
+    # WQL treats underscores as wildcards. Confirm the whole PID before sampling.
+    $engines | Where-Object Name -Like "pid_$($desktop.Id)_*_engtype_3D" | Sort-Object Name
+}
+$previous = @(Get-EngineTime)
+if ($Gpu -and !$previous.Count) { throw "No 3D engine counter for PID $($desktop.Id)." }
+$desktop.Refresh()
+$start = $last = [Sakura.Monitor]::Frames($desktop.Id)
+$cpu = $lastCpu = $desktop.TotalProcessorTime.TotalSeconds
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$lastTime = 0
+$logical = [Environment]::ProcessorCount
+$samples = for ($i = 1; $i -le $Seconds; $i++) {
+    $delay = [Math]::Max(1, [int]($i * 1000 - $clock.Elapsed.TotalMilliseconds))
     Start-Sleep -Milliseconds $delay
     $desktop.Refresh()
-    $resident = $desktop.WorkingSet64
-    $sum += $resident
-    $peak = [Math]::Max($peak, $resident)
+    $now = $clock.Elapsed.TotalSeconds
+    $ticks = $desktop.TotalProcessorTime.TotalSeconds
+    $end = [Sakura.Monitor]::Frames($desktop.Id)
+    if ([Math]::Sign($end) -ne [Math]::Sign($start) -or [Math]::Abs($end) -lt [Math]::Abs($last)) {
+        throw 'Session, renderer or output layout changed.'
+    }
+    $usage = $null
+    if ($Gpu) {
+        $current = @(Get-EngineTime)
+        # Use the busiest 3D engine for this PID. Engine times overlap.
+        foreach ($engine in $current) {
+            $prev = $previous | Where-Object Name -eq $engine.Name
+            if (!$prev -or $engine.Timestamp_Sys100NS -le $prev.Timestamp_Sys100NS) { continue }
+            $busy = 100.0 * ($engine.RunningTime - $prev.RunningTime) / ($engine.Timestamp_Sys100NS - $prev.Timestamp_Sys100NS)
+            if ($null -eq $usage -or $busy -gt $usage) { $usage = $busy }
+        }
+        $previous = $current
+    }
+    $mem = Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess=$($desktop.Id)"
+    [pscustomobject]@{
+        Seconds = $now
+        FPS = [Math]::Abs($end - $last) / ($now - $lastTime)
+        CPU = 100 * ($ticks - $lastCpu) / ($now - $lastTime) / $logical
+        GPU3D = $usage
+        WorkingSetMiB = $desktop.WorkingSet64 / 1MB
+        PrivateWorkingSetMiB = if ($mem) { $mem.WorkingSetPrivate / 1MB }
+    }
+    $lastTime = $now
+    $lastCpu = $ticks
+    $last = $end
 }
-$desktop.Refresh()
-$elapsed = $timer.Elapsed.TotalSeconds
-$used = $desktop.TotalProcessorTime.TotalSeconds - $cpu
-$end = [Sakura.Monitor]::Frames($desktop.Id)
-if ([Math]::Sign($end) -ne [Math]::Sign($start)) { throw 'The session or renderer changed during measurement.' }
+if ($Csv) { $samples | Export-Csv -LiteralPath $Csv -NoTypeInformation }
 $frames = [Math]::Abs($end - $start)
-if ($frames -lt 7.9 * $elapsed) { Write-Warning 'Low frame count. Check for windows covering the desktop.' }
-[pscustomobject]@{
+if ($frames -lt 7.9 * $now) { Write-Warning 'Low frame count. Check for windows covering the desktop.' }
+$summary = [ordered]@{
     Backend = if ($end -gt 0) { 'Direct3D 11' } else { 'CPU' }
-    Seconds = [Math]::Round($elapsed, 2)
+    Seconds = [Math]::Round($now, 2)
     Frames = $frames
-    FPS = [Math]::Round($frames / $elapsed, 2)
-    CPUPercent = [Math]::Round(100 * $used / $elapsed / [Environment]::ProcessorCount, 2)
-    MeanWorkingSetMiB = [Math]::Round($sum / $Seconds / 1MB, 1)
-    SampledPeakMiB = [Math]::Round($peak / 1MB, 1)
-    WorkingSetMiB = [Math]::Round($desktop.WorkingSet64 / 1MB, 1)
+    FPS = [Math]::Round($frames / $now, 2)
+    CPUPercent = [Math]::Round(100 * ($ticks - $cpu) / $now / $logical, 3)
+    PeakCPUPercent = [Math]::Round(($samples | Measure-Object CPU -Maximum).Maximum, 3)
 }
+foreach ($metric in 'GPU3D','WorkingSetMiB','PrivateWorkingSetMiB') {
+    $values = @($samples | ForEach-Object { if ($null -ne $_.$metric) { $_.$metric } })
+    if (!$values.Count) { continue }
+    $stats = $values | Measure-Object -Maximum -Average
+    $summary["Mean$metric"] = [Math]::Round($stats.Average, 2)
+    $summary["Peak$metric"] = [Math]::Round($stats.Maximum, 2)
+    $summary["Samples$metric"] = $stats.Count
+}
+[pscustomobject]$summary
