@@ -311,8 +311,8 @@ namespace Sakura.Windows
         {
             try
             {
-                if (refresh || !overrideUtc.HasValue)
-                    renderer.SetTime(overrideUtc ?? DateTime.UtcNow, refresh);
+                if (refresh)
+                    renderer.SetTime(overrideUtc ?? DateTime.UtcNow, true);
                 wallpaper.Frame(elapsed);
                 if (gpu != null) gpu.Present();
             }
@@ -329,6 +329,18 @@ namespace Sakura.Windows
             // A read-only diagnostic for sampling cadence without logging each frame.
             presented++;
             Native.SetProp(hwnd, FrameProperty, (IntPtr)(gpu == null ? -presented : presented));
+
+            // Repaint the cached sky in the slack after presentation. Preview
+            // scrubbing still updates immediately, before the requested frame.
+            if (!overrideUtc.HasValue)
+            {
+                try { renderer.SetTime(DateTime.UtcNow); }
+                catch (ExternalException)
+                {
+                    if (testing || gpu == null) throw;
+                    UseCpu();
+                }
+            }
         }
 
         static unsafe void Blit()
@@ -354,6 +366,23 @@ namespace Sakura.Windows
             }
         }
 
+        // A one-shot deadline can wake this thread without changing the system
+        // timer period. Window messages interrupt the wait, including close.
+        static unsafe void WaitForFrame(double seconds)
+        {
+            if (seconds <= 0) return;
+            long due = -Math.Max(1L, (long)(seconds * TimeSpan.TicksPerSecond));
+            uint timeout = (uint)Math.Ceiling(seconds * 1000);
+            IntPtr handle = timer;
+            if (handle != Z && Native.SetWaitableTimer(handle, ref due, 0, Z, Z, false))
+            {
+                if (Native.MsgWaitForMultipleObjectsEx(1, (IntPtr)(&handle), timeout + 16, 0x4ff, 4) != uint.MaxValue)
+                    return;
+            }
+            Native.MsgWaitForMultipleObjectsEx(0, Z, timeout, 0x4ff, 4);
+        }
+
+        static IntPtr timer;
         static void Run(EventWaitHandle exit, bool eco)
         {
             seed = Guid.NewGuid().GetHashCode();
@@ -371,8 +400,10 @@ namespace Sakura.Windows
             };
             Create();
             if (testing) PreviewTime(51);
+            // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, SYNCHRONIZE | TIMER_MODIFY_STATE
+            timer = Native.CreateWaitableTimerEx(Z, Z, 2, 0x100002);
             Stopwatch clock = Stopwatch.StartNew();
-            double last = 0, next = 0, check = 0;
+            double next = 0, check = 0, interval = 0;
             int frames = 0;
             bool hidden = false;
             while (!closed && !exit.WaitOne(0))
@@ -395,12 +426,12 @@ namespace Sakura.Windows
                     if (!Native.IsWindow(hwnd) || (!preview && !Native.IsWindow(host)))
                         break;
                     hidden = Covered();
-                    check = now + .65;
+                    check = now + (hidden ? .22 : .65);
                 }
 
                 if (hidden || paused)
                 {
-                    last = now;
+                    interval = 0;
                     next = now;
                     lastX = -1;
                     if (!hidden && (dirty || refresh))
@@ -409,17 +440,26 @@ namespace Sakura.Windows
                         dirty = false;
                     }
 
-                    Native.MsgWaitForMultipleObjectsEx(0, Z, 450, 0x4ff, 4);
+                    Native.MsgWaitForMultipleObjectsEx(0, Z, hidden ? 225u : 450u, 0x4ff, 4);
                     continue;
                 }
 
                 if (now >= next)
                 {
+                    // Step on the scheduled timeline. Small wakeup jitter must
+                    // never turn two physics steps into alternating one and three.
+                    double late = now - next;
+                    double elapsed = interval;
+                    if (interval == 0 || late >= interval)
+                    {
+                        next = now;
+                        if (interval > 0) elapsed += late;
+                    }
                     if (!testing)
                         Pointer(now);
                     if (tour != null)
                     {
-                        tourSeconds += Math.Min(.18, now - last);
+                        tourSeconds += Math.Min(.18, elapsed);
                         overrideUtc = tour.At(tourSeconds);
                         refresh = true;
                         if (tourSeconds >= DayTour.Duration)
@@ -427,16 +467,18 @@ namespace Sakura.Windows
                     }
                     if (testing)
                         wallpaper.MovePointer(1750, frames % 2 == 0 ? 510 : 1200, 130, 14);
-                    Render(now - last);
-                    last = now;
+                    Render(elapsed);
                     frames++;
                     dirty = false;
-                    int rate = preview || now < interactiveUntil ? Wallpaper.FramesPerSecond : IdleFramesPerSecond;
-                    next = Math.Max(next + 1.0 / rate, now + .015);
+                    // Keep Detailed smooth while the primary screen is visible,
+                    // including when another monitor owns the cursor or focus.
+                    bool smooth = preview || (gpu != null && !eco) || now < interactiveUntil;
+                    int rate = smooth ? Wallpaper.FramesPerSecond : IdleFramesPerSecond;
+                    interval = 1.0 / rate;
+                    next += interval;
                 }
 
-                int ms = Math.Max(1, (int)((next - clock.Elapsed.TotalSeconds) * 1000));
-                Native.MsgWaitForMultipleObjectsEx(0, Z, (uint)ms, 0x4ff, 4);
+                WaitForFrame(next - clock.Elapsed.TotalSeconds);
             }
 
             if (testing && frames < 10)
@@ -489,6 +531,7 @@ namespace Sakura.Windows
             }
             finally
             {
+                if (timer != Z) Native.CloseHandle(timer);
                 if (gpu != null) gpu.Dispose();
                 if (hwnd != Z && Native.IsWindow(hwnd))
                 {

@@ -47,6 +47,13 @@ namespace Sakura.Windows
             public int compression, bytes, x, y, used, important;
         }
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        internal static extern IntPtr CreateWaitableTimerEx(IntPtr attributes, IntPtr name, uint flags, uint access);
+        [DllImport("kernel32.dll")]
+        internal static extern bool SetWaitableTimer(IntPtr timer, ref long due, int period, IntPtr callback, IntPtr arg, bool resume);
+        [DllImport("kernel32.dll")]
+        internal static extern bool CloseHandle(IntPtr handle);
+
         internal delegate IntPtr WndProc(IntPtr h, uint m, IntPtr w, IntPtr l);
         [DllImport(U, CharSet = CharSet.Unicode)]
         internal static extern IntPtr FindWindow(string cls, string text);

@@ -25,7 +25,7 @@ Landscape (build only) ──► Sakura.bin ──► Rendering
 2. A swipe over flowers adds velocity to occupied spring cells whose centers lie within 72 world pixels. The influence decays to zero at the edge. The wood is composited once into the background. It has no pointer response.
 3. A fast swipe can release a petal. The wind and user impulses have separate random streams. The simulation runs at 30 steps per second with a pool of 220 petals.
 4. An impact displaces the shared wave grid. Two reusable height buffers hold the current and preceding time steps. Surface slopes move the reflected sample from the current frame.
-5. The desktop targets 8 frames per second at rest and 15 during interaction. Eco changes raster density while retaining the same world coordinates and physics.
+5. The visible Direct3D desktop in Detailed targets 15 FPS independent of focus and cursor location. Eco and the CPU fallback idle at 8 FPS and rise to 15 FPS for pointer interaction. All previews use 15 FPS. The host advances the simulation on scheduled deadlines, so a slightly early or late wake does not change the number of physics steps. A one-shot waitable timer sleeps between frames and falls back to a timed message wait if unavailable.
 
 ## Rendering
 
@@ -35,7 +35,7 @@ The desktop creates its child window before selecting a renderer. Both implement
 
 The GPU renderer reads the terrain once at startup in 32-row bands. Each band includes contributions from wood stamps crossing its edges. A bit mask keeps the island available for pointer hit testing. Keep `Sakura.bin` alongside the program for a possible CPU fallback.
 
-On a sky refresh, the painter reuses the band buffer and a staging texture. The scene texture holds the light field temporarily. A shader adds the static terrain into the cached background. This trades one extra BGRA texture in graphics memory (10.43 MiB in Detailed) for removing both full background images from the managed heap and limiting queued uploads. The CPU fallback still uses full arrays.
+The host schedules live sky changes after presentation so the refresh can run before the next deadline. On a sky refresh, the painter reuses the band buffer and a staging texture. The scene texture holds the light field temporarily. A shader adds the static terrain into the cached background. This trades one extra BGRA texture in graphics memory (10.43 MiB in Detailed) for removing both full background images from the managed heap and limiting queued uploads. The CPU fallback still uses full arrays.
 
 1. Copy the cached sky texture into the scene target. Draw stars and blossoms as instanced quads. Only rotations used by the canopy enter the atlas. The largest covered radius sets the tile size. Each texel holds one byte, with zero reserved for transparent space. Dynamic textures use write-discard mapping and only active instances are transferred.
 2. Resolve the strip from the shoreline to the base of the island. The lower reflection can sample this strip without reading from the active render target.

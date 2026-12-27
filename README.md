@@ -41,7 +41,7 @@ Open the preview to explore other times without changing Windows or the live wal
 | Up / Down | Step one day forward / backward |
 | Home | Return to live time |
 
-The desktop targets 8 frames per second while idle and 15 during pointer interaction. Simulation time still advances at 30 steps per second. The sky is cached for 15 seconds during live playback.
+Detailed on Direct3D targets 15 frames per second whenever the desktop is visible, including when another monitor has focus. Eco and the CPU fallback target 8 frames per second at rest and 15 during interaction. All modes simulate 30 steps per second. The sky is cached for 15 seconds during live playback.
 
 ## Build from source
 
